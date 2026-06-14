@@ -1,0 +1,16 @@
+.DS_Store
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+.Renviron
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
+data/imports/*
+!data/.gitkeep
+!data/imports/.gitkeep
+renv/library/
+renv/staging/
+renv/python/
+

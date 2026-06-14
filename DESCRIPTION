@@ -1,0 +1,21 @@
+Package: RedcapDashboard
+Title: Dashboard Local De Pilotage REDCap
+Version: 0.1.0
+Authors@R:
+    person("Kevin", "Legueult", role = c("aut", "cre"))
+Description: Application locale Shiny pour piloter des dossiers projets REDCap avec un registre SQLite local, des synchronisations API en lecture seule et des imports CSV administrateur.
+License: MIT
+Encoding: UTF-8
+Depends:
+    R (>= 4.3)
+Imports:
+    shiny,
+    bslib,
+    DBI,
+    RSQLite,
+    data.table,
+    httr2,
+    jsonlite,
+    keyring,
+    testthat
+Config/testthat/edition: 3
