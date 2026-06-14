@@ -177,13 +177,39 @@ initialize_database <- function(conn) {
       form_name TEXT,
       field_type TEXT,
       field_label TEXT,
+      field_note TEXT,
+      field_annotation TEXT,
+      section_header TEXT,
       required_field INTEGER NOT NULL DEFAULT 0,
       identifier INTEGER NOT NULL DEFAULT 0,
       branching_logic TEXT,
       validation_type TEXT,
+      validation_min TEXT,
+      validation_max TEXT,
       choices TEXT,
+      matrix_group_name TEXT,
+      question_number TEXT,
       is_file INTEGER NOT NULL DEFAULT 0,
       is_calc INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )",
+    "CREATE TABLE IF NOT EXISTS arm_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      redcap_project_id INTEGER NOT NULL REFERENCES redcap_projects(id) ON DELETE CASCADE,
+      snapshot_date TEXT NOT NULL,
+      arm_num INTEGER,
+      arm_name TEXT,
+      created_at TEXT NOT NULL
+    )",
+    "CREATE TABLE IF NOT EXISTS event_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      redcap_project_id INTEGER NOT NULL REFERENCES redcap_projects(id) ON DELETE CASCADE,
+      snapshot_date TEXT NOT NULL,
+      event_name TEXT,
+      unique_event_name TEXT,
+      arm_num INTEGER,
+      arm_name TEXT,
+      custom_event_label TEXT,
       created_at TEXT NOT NULL
     )",
     "CREATE TABLE IF NOT EXISTS form_snapshots (
@@ -200,8 +226,45 @@ initialize_database <- function(conn) {
       completion_column TEXT,
       complete_count INTEGER,
       incomplete_count INTEGER,
+      status_incomplete_count INTEGER,
+      status_unverified_count INTEGER,
+      status_complete_count INTEGER,
+      status_missing_count INTEGER,
       pct_complete REAL,
       records_with_data INTEGER,
+      created_at TEXT NOT NULL
+    )",
+    "CREATE TABLE IF NOT EXISTS inclusion_daily_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      redcap_project_id INTEGER NOT NULL REFERENCES redcap_projects(id) ON DELETE CASCADE,
+      snapshot_date TEXT NOT NULL,
+      inclusion_date TEXT NOT NULL,
+      included_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )",
+    "CREATE TABLE IF NOT EXISTS form_activity_daily_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      redcap_project_id INTEGER NOT NULL REFERENCES redcap_projects(id) ON DELETE CASCADE,
+      snapshot_date TEXT NOT NULL,
+      activity_date TEXT NOT NULL,
+      form_name TEXT NOT NULL,
+      completion_events INTEGER NOT NULL DEFAULT 0,
+      lock_events INTEGER NOT NULL DEFAULT 0,
+      unlock_events INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    )",
+    "CREATE TABLE IF NOT EXISTS user_activity_daily_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      redcap_project_id INTEGER NOT NULL REFERENCES redcap_projects(id) ON DELETE CASCADE,
+      snapshot_date TEXT NOT NULL,
+      activity_date TEXT NOT NULL,
+      username TEXT NOT NULL,
+      login_count INTEGER NOT NULL DEFAULT 0,
+      activity_count INTEGER NOT NULL DEFAULT 0,
+      inclusion_count INTEGER NOT NULL DEFAULT 0,
+      completion_events INTEGER NOT NULL DEFAULT 0,
+      lock_events INTEGER NOT NULL DEFAULT 0,
+      unlock_events INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )",
     "CREATE TABLE IF NOT EXISTS dag_snapshots (
@@ -223,6 +286,10 @@ initialize_database <- function(conn) {
       user_rights INTEGER NOT NULL DEFAULT 0,
       design INTEGER NOT NULL DEFAULT 0,
       api_export INTEGER NOT NULL DEFAULT 0,
+      api_import INTEGER NOT NULL DEFAULT 0,
+      record_delete INTEGER NOT NULL DEFAULT 0,
+      logging INTEGER NOT NULL DEFAULT 0,
+      data_quality_execute INTEGER NOT NULL DEFAULT 0,
       forms_json TEXT,
       created_at TEXT NOT NULL
     )",
@@ -243,6 +310,13 @@ initialize_database <- function(conn) {
       data_export INTEGER NOT NULL DEFAULT 0,
       direct_form_count INTEGER NOT NULL DEFAULT 0,
       has_sensitive_rights INTEGER NOT NULL DEFAULT 0,
+      design INTEGER NOT NULL DEFAULT 0,
+      user_rights INTEGER NOT NULL DEFAULT 0,
+      api_export INTEGER NOT NULL DEFAULT 0,
+      api_import INTEGER NOT NULL DEFAULT 0,
+      record_delete INTEGER NOT NULL DEFAULT 0,
+      logging INTEGER NOT NULL DEFAULT 0,
+      data_quality_execute INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )",
     "CREATE TABLE IF NOT EXISTS user_role_snapshots (
@@ -298,6 +372,36 @@ initialize_database <- function(conn) {
     included_7_days = "INTEGER",
     included_30_days = "INTEGER",
     daily_rate_30_days = "REAL"
+  ))
+  ensure_columns(conn, "form_snapshots", c(
+    status_incomplete_count = "INTEGER",
+    status_unverified_count = "INTEGER",
+    status_complete_count = "INTEGER",
+    status_missing_count = "INTEGER"
+  ))
+  ensure_columns(conn, "metadata_field_snapshots", c(
+    field_note = "TEXT",
+    field_annotation = "TEXT",
+    section_header = "TEXT",
+    validation_min = "TEXT",
+    validation_max = "TEXT",
+    matrix_group_name = "TEXT",
+    question_number = "TEXT"
+  ))
+  ensure_columns(conn, "role_snapshots", c(
+    api_import = "INTEGER NOT NULL DEFAULT 0",
+    record_delete = "INTEGER NOT NULL DEFAULT 0",
+    logging = "INTEGER NOT NULL DEFAULT 0",
+    data_quality_execute = "INTEGER NOT NULL DEFAULT 0"
+  ))
+  ensure_columns(conn, "user_snapshots", c(
+    design = "INTEGER NOT NULL DEFAULT 0",
+    user_rights = "INTEGER NOT NULL DEFAULT 0",
+    api_export = "INTEGER NOT NULL DEFAULT 0",
+    api_import = "INTEGER NOT NULL DEFAULT 0",
+    record_delete = "INTEGER NOT NULL DEFAULT 0",
+    logging = "INTEGER NOT NULL DEFAULT 0",
+    data_quality_execute = "INTEGER NOT NULL DEFAULT 0"
   ))
   invisible(TRUE)
 }

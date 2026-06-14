@@ -71,6 +71,48 @@ collapse_forms <- function(x) {
   NA_character_
 }
 
+parse_log_dates <- function(logs, fallback_date = Sys.Date()) {
+  raw <- as.character(get_col(logs, c("timestamp", "datetime", "event_time", "log_time", "date", "time"), NA_character_))
+  out <- suppressWarnings(as.Date(substr(raw, 1, 10)))
+  out[is.na(out)] <- as.Date(fallback_date)
+  out
+}
+
+log_text <- function(logs) {
+  cols <- c("action", "details", "description", "message", "item", "field_name", "changes")
+  pieces <- lapply(cols, function(col) as.character(get_col(logs, col, "")))
+  tolower(trimws(do.call(paste, c(pieces, sep = " "))))
+}
+
+extract_form_from_log <- function(text, known_forms = character()) {
+  known_forms <- unique(known_forms[!is.na(known_forms) & nzchar(known_forms)])
+  vapply(text, function(one) {
+    hit <- regmatches(one, regexpr("[A-Za-z0-9_]+_complete", one, perl = TRUE))
+    if (length(hit) == 1 && nzchar(hit)) {
+      return(sub("_complete$", "", hit))
+    }
+    matched <- known_forms[vapply(known_forms, function(form) {
+      grepl(tolower(form), one, fixed = TRUE)
+    }, logical(1))]
+    if (length(matched) > 0) matched[[1]] else "Non attribué"
+  }, character(1), USE.NAMES = FALSE)
+}
+
+insert_aggregate_rows <- function(conn, table, rows, columns) {
+  if (nrow(rows) == 0) return(invisible(FALSE))
+  placeholders <- paste(rep("?", length(columns)), collapse = ", ")
+  sql <- sprintf(
+    "INSERT INTO %s(%s) VALUES (%s)",
+    table,
+    paste(columns, collapse = ", "),
+    placeholders
+  )
+  for (i in seq_len(nrow(rows))) {
+    DBI::dbExecute(conn, sql, params = unname(as.list(rows[i, ..columns])))
+  }
+  invisible(TRUE)
+}
+
 store_project_info_snapshot <- function(conn, redcap_project_id, project, version_result,
                                         project_result, arms_result, events_result,
                                         instruments_result, repeating_result,
@@ -127,6 +169,77 @@ store_project_info_snapshot <- function(conn, redcap_project_id, project, versio
   invisible(TRUE)
 }
 
+store_arm_event_snapshots <- function(conn, redcap_project_id, arms_result,
+                                      events_result, snapshot_date = Sys.Date()) {
+  snapshot_date <- as.character(as.Date(snapshot_date))
+  arms <- as_dt(arms_result$data)
+
+  if (isTRUE(arms_result$ok)) {
+    DBI::dbExecute(
+      conn,
+      "DELETE FROM arm_snapshots WHERE redcap_project_id = ? AND snapshot_date = ?",
+      params = list(redcap_project_id, snapshot_date)
+    )
+
+    if (nrow(arms) > 0) {
+      arm_rows <- data.table::data.table(
+        redcap_project_id = as.integer(redcap_project_id),
+        snapshot_date = snapshot_date,
+        arm_num = suppressWarnings(as.integer(get_col(arms, c("arm_num", "arm_number"), NA_integer_))),
+        arm_name = as.character(get_col(arms, c("name", "arm_name"), NA_character_)),
+        created_at = now_iso()
+      )
+      insert_aggregate_rows(
+        conn,
+        "arm_snapshots",
+        arm_rows,
+        c("redcap_project_id", "snapshot_date", "arm_num", "arm_name", "created_at")
+      )
+    }
+  }
+
+  if (!isTRUE(events_result$ok)) return(invisible(TRUE))
+
+  DBI::dbExecute(
+    conn,
+    "DELETE FROM event_snapshots WHERE redcap_project_id = ? AND snapshot_date = ?",
+    params = list(redcap_project_id, snapshot_date)
+  )
+
+  events <- as_dt(events_result$data)
+  if (nrow(events) == 0) return(invisible(TRUE))
+
+  arm_names <- if (nrow(arms) > 0) {
+    arm_nums <- as.character(suppressWarnings(as.integer(get_col(arms, c("arm_num", "arm_number"), NA_integer_))))
+    stats::setNames(as.character(get_col(arms, c("name", "arm_name"), NA_character_)), arm_nums)
+  } else {
+    character()
+  }
+  event_arm_num <- suppressWarnings(as.integer(get_col(events, c("arm_num", "arm_number"), NA_integer_)))
+  event_rows <- data.table::data.table(
+    redcap_project_id = as.integer(redcap_project_id),
+    snapshot_date = snapshot_date,
+    event_name = as.character(get_col(events, "event_name", NA_character_)),
+    unique_event_name = as.character(get_col(events, "unique_event_name", NA_character_)),
+    arm_num = event_arm_num,
+    arm_name = vapply(as.character(event_arm_num), function(arm_num) {
+      named_lookup(arm_names, arm_num, NA_character_)
+    }, character(1)),
+    custom_event_label = as.character(get_col(events, c("custom_event_label", "custom_event_name"), NA_character_)),
+    created_at = now_iso()
+  )
+  insert_aggregate_rows(
+    conn,
+    "event_snapshots",
+    event_rows,
+    c(
+      "redcap_project_id", "snapshot_date", "event_name", "unique_event_name",
+      "arm_num", "arm_name", "custom_event_label", "created_at"
+    )
+  )
+  invisible(TRUE)
+}
+
 store_metadata_snapshots <- function(conn, redcap_project_id, metadata_result,
                                      records = NULL, repeating_result = NULL,
                                      snapshot_date = Sys.Date()) {
@@ -138,26 +251,39 @@ store_metadata_snapshots <- function(conn, redcap_project_id, metadata_result,
   metadata[, form_name := as.character(get_col(.SD, "form_name"))]
   metadata[, field_type := as.character(get_col(.SD, "field_type"))]
   metadata[, field_label := as.character(get_col(.SD, "field_label"))]
+  metadata[, field_note := as.character(get_col(.SD, "field_note"))]
+  metadata[, field_annotation := as.character(get_col(.SD, "field_annotation"))]
+  metadata[, section_header := as.character(get_col(.SD, "section_header"))]
   metadata[, choices := as.character(get_col(.SD, "select_choices_or_calculations"))]
   metadata[, validation_type := as.character(get_col(.SD, "text_validation_type_or_show_slider_number"))]
+  metadata[, validation_min := as.character(get_col(.SD, "text_validation_min"))]
+  metadata[, validation_max := as.character(get_col(.SD, "text_validation_max"))]
   metadata[, branching_logic := as.character(get_col(.SD, "branching_logic"))]
   metadata[, required_field := as.character(get_col(.SD, "required_field"))]
   metadata[, identifier := as.character(get_col(.SD, "identifier"))]
+  metadata[, matrix_group_name := as.character(get_col(.SD, "matrix_group_name"))]
+  metadata[, question_number := as.character(get_col(.SD, "question_number"))]
 
   for (i in seq_len(nrow(metadata))) {
     DBI::dbExecute(
       conn,
       "INSERT INTO metadata_field_snapshots(
         redcap_project_id, snapshot_date, field_name, form_name, field_type,
-        field_label, required_field, identifier, branching_logic,
-        validation_type, choices, is_file, is_calc, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        field_label, field_note, field_annotation, section_header,
+        required_field, identifier, branching_logic, validation_type,
+        validation_min, validation_max, choices, matrix_group_name,
+        question_number, is_file, is_calc, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       params = list(
         redcap_project_id, as.character(as.Date(snapshot_date)),
         metadata$field_name[[i]], metadata$form_name[[i]], metadata$field_type[[i]],
-        metadata$field_label[[i]], truthy_int(metadata$required_field[[i]]),
+        metadata$field_label[[i]], metadata$field_note[[i]],
+        metadata$field_annotation[[i]], metadata$section_header[[i]],
+        truthy_int(metadata$required_field[[i]]),
         truthy_int(metadata$identifier[[i]]), metadata$branching_logic[[i]],
-        metadata$validation_type[[i]], metadata$choices[[i]],
+        metadata$validation_type[[i]], metadata$validation_min[[i]],
+        metadata$validation_max[[i]], metadata$choices[[i]],
+        metadata$matrix_group_name[[i]], metadata$question_number[[i]],
         truthy_int(metadata$field_type[[i]] == "file"),
         truthy_int(metadata$field_type[[i]] == "calc"),
         now_iso()
@@ -176,6 +302,7 @@ store_metadata_snapshots <- function(conn, redcap_project_id, metadata_result,
     fields <- metadata$form_name == form
     completion_col <- paste0(form, "_complete")
     complete_count <- incomplete_count <- records_with_data <- NA_integer_
+    status_incomplete_count <- status_unverified_count <- status_complete_count <- status_missing_count <- NA_integer_
     pct_complete <- NA_real_
 
     if (nrow(records_dt) > 0) {
@@ -183,8 +310,12 @@ store_metadata_snapshots <- function(conn, redcap_project_id, metadata_result,
       if (completion_col %in% names(records_dt)) {
         values <- trimws(as.character(records_dt[[completion_col]]))
         denominator <- sum(!is.na(values) & nzchar(values))
-        complete_count <- sum(values == "2", na.rm = TRUE)
-        incomplete_count <- sum(values %in% c("0", "1"), na.rm = TRUE)
+        status_incomplete_count <- sum(values == "0", na.rm = TRUE)
+        status_unverified_count <- sum(values == "1", na.rm = TRUE)
+        status_complete_count <- sum(values == "2", na.rm = TRUE)
+        status_missing_count <- sum(is.na(values) | !nzchar(values), na.rm = TRUE)
+        complete_count <- status_complete_count
+        incomplete_count <- status_incomplete_count + status_unverified_count
         pct_complete <- if (denominator > 0) round(100 * complete_count / denominator, 1) else NA_real_
       }
       if (length(form_fields) > 0) {
@@ -201,8 +332,9 @@ store_metadata_snapshots <- function(conn, redcap_project_id, metadata_result,
         redcap_project_id, snapshot_date, form_name, field_count,
         required_count, identifier_count, file_field_count, calc_field_count,
         is_repeating, completion_column, complete_count, incomplete_count,
-        pct_complete, records_with_data, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        status_incomplete_count, status_unverified_count, status_complete_count,
+        status_missing_count, pct_complete, records_with_data, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       params = list(
         redcap_project_id, as.character(as.Date(snapshot_date)), form,
         sum(fields), sum(metadata$required_field[fields] %in% c("y", "1", "TRUE", "true"), na.rm = TRUE),
@@ -211,7 +343,8 @@ store_metadata_snapshots <- function(conn, redcap_project_id, metadata_result,
         sum(metadata$field_type[fields] == "calc", na.rm = TRUE),
         truthy_int(form %in% repeating_forms),
         if (completion_col %in% names(records_dt)) completion_col else NA_character_,
-        complete_count, incomplete_count, pct_complete, records_with_data,
+        complete_count, incomplete_count, status_incomplete_count, status_unverified_count,
+        status_complete_count, status_missing_count, pct_complete, records_with_data,
         now_iso()
       )
     )
@@ -248,20 +381,27 @@ store_role_snapshots <- function(conn, redcap_project_id, roles_result, snapshot
   roles <- as_dt(roles_result$data)
   if (nrow(roles) == 0) return(invisible(TRUE))
   for (i in seq_len(nrow(roles))) {
+    data_export_tool <- suppressWarnings(as.integer(get_col(roles[i], "data_export_tool", 0)[[1]]))
+    if (is.na(data_export_tool)) data_export_tool <- 0L
     DBI::dbExecute(
       conn,
       "INSERT INTO role_snapshots(
         redcap_project_id, snapshot_date, unique_role_name, role_label,
-        data_export_tool, user_rights, design, api_export, forms_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        data_export_tool, user_rights, design, api_export, api_import,
+        record_delete, logging, data_quality_execute, forms_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       params = list(
         redcap_project_id, as.character(as.Date(snapshot_date)),
         get_col(roles[i], "unique_role_name")[[1]],
         get_col(roles[i], "role_label")[[1]],
-        suppressWarnings(as.integer(get_col(roles[i], "data_export_tool", 0)[[1]])),
-        truthy_int(get_col(roles[i], "user_rights", 0)[[1]]),
+        data_export_tool,
+        truthy_int(get_col(roles[i], c("user_rights", "user_right"), 0)[[1]]),
         truthy_int(get_col(roles[i], "design", 0)[[1]]),
         truthy_int(get_col(roles[i], "api_export", 0)[[1]]),
+        truthy_int(get_col(roles[i], "api_import", 0)[[1]]),
+        truthy_int(get_col(roles[i], "record_delete", 0)[[1]]),
+        truthy_int(get_col(roles[i], "logging", 0)[[1]]),
+        truthy_int(get_col(roles[i], c("data_quality_execute", "data_quality"), 0)[[1]]),
         jsonlite::toJSON(if ("forms" %in% names(roles)) roles$forms[[i]] %||% list() else list(), auto_unbox = TRUE),
         now_iso()
       )
@@ -299,14 +439,23 @@ store_user_snapshots <- function(conn, redcap_project_id, users_result, roles_re
     dag_label <- named_lookup(dag_labels, dag_name, dag_name)
     data_export <- suppressWarnings(as.integer(get_col(users[i], c("data_export", "data_export_tool", "export_tool"), 0)[[1]]))
     if (is.na(data_export)) data_export <- 0L
+    design <- truthy_int(get_col(users[i], "design", 0)[[1]])
+    user_rights <- truthy_int(get_col(users[i], c("user_rights", "user_right"), 0)[[1]])
+    api_export <- truthy_int(get_col(users[i], "api_export", 0)[[1]])
+    api_import <- truthy_int(get_col(users[i], "api_import", 0)[[1]])
+    record_delete <- truthy_int(get_col(users[i], "record_delete", 0)[[1]])
+    logging <- truthy_int(get_col(users[i], "logging", 0)[[1]])
+    data_quality_execute <- truthy_int(get_col(users[i], c("data_quality_execute", "data_quality"), 0)[[1]])
     forms <- if ("forms" %in% names(users)) users$forms[[i]] %||% list() else list()
     direct_forms <- if (is.list(forms)) length(forms) else 0L
     has_role <- !is.na(role_name) && nzchar(role_name)
     permission_type <- if (has_role) "role" else if (direct_forms > 0) "direct" else "none"
     has_sensitive_rights <- data_export >= 2L ||
-      truthy_int(get_col(users[i], "design", 0)[[1]]) == 1L ||
-      truthy_int(get_col(users[i], "user_rights", 0)[[1]]) == 1L ||
-      truthy_int(get_col(users[i], "api_export", 0)[[1]]) == 1L
+      design == 1L ||
+      user_rights == 1L ||
+      api_export == 1L ||
+      api_import == 1L ||
+      record_delete == 1L
 
     DBI::dbExecute(
       conn,
@@ -314,8 +463,9 @@ store_user_snapshots <- function(conn, redcap_project_id, users_result, roles_re
         redcap_project_id, snapshot_date, username, firstname, lastname,
         email, expiration, unique_role_name, role_label, permission_type,
         dag_unique_name, dag_label, data_export, direct_form_count,
-        has_sensitive_rights, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        has_sensitive_rights, design, user_rights, api_export, api_import,
+        record_delete, logging, data_quality_execute, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       params = list(
         redcap_project_id, as.character(as.Date(snapshot_date)), username,
         get_col(users[i], c("firstname", "user_firstname"), NA_character_)[[1]],
@@ -323,7 +473,9 @@ store_user_snapshots <- function(conn, redcap_project_id, users_result, roles_re
         get_col(users[i], c("email", "user_email"), NA_character_)[[1]],
         get_col(users[i], c("expiration", "user_expiration", "expiration_date"), NA_character_)[[1]],
         role_name, role_label, permission_type, dag_name, dag_label,
-        data_export, direct_forms, truthy_int(has_sensitive_rights), now_iso()
+        data_export, direct_forms, truthy_int(has_sensitive_rights),
+        design, user_rights, api_export, api_import, record_delete,
+        logging, data_quality_execute, now_iso()
       )
     )
 
@@ -380,6 +532,11 @@ update_inclusion_snapshots_from_records <- function(conn, redcap_project_id, rec
     params = list(redcap_project_id)
   )
   if (nrow(rules) == 0) return(invisible(FALSE))
+  DBI::dbExecute(
+    conn,
+    "DELETE FROM inclusion_daily_snapshots WHERE redcap_project_id = ? AND snapshot_date = ?",
+    params = list(redcap_project_id, as.character(as.Date(snapshot_date)))
+  )
   for (i in seq_len(nrow(rules))) {
     date_field <- rules$date_field[[i]]
     if (!date_field %in% names(records)) next
@@ -387,6 +544,20 @@ update_inclusion_snapshots_from_records <- function(conn, redcap_project_id, rec
     ref_date <- as.Date(snapshot_date)
     included_7_days <- sum(!is.na(dates) & dates >= ref_date - 6 & dates <= ref_date)
     included_30_days <- sum(!is.na(dates) & dates >= ref_date - 29 & dates <= ref_date)
+    daily <- data.table::data.table(inclusion_date = dates[!is.na(dates)])
+    if (nrow(daily) > 0) {
+      daily <- daily[, .(included_count = .N), by = inclusion_date][order(inclusion_date)]
+      daily[, redcap_project_id := as.integer(redcap_project_id)]
+      daily[, snapshot_date := as.character(as.Date(snapshot_date))]
+      daily[, inclusion_date := as.character(inclusion_date)]
+      daily[, created_at := now_iso()]
+      insert_aggregate_rows(
+        conn,
+        "inclusion_daily_snapshots",
+        daily,
+        c("redcap_project_id", "snapshot_date", "inclusion_date", "included_count", "created_at")
+      )
+    }
     add_inclusion_snapshot(
       conn,
       dossier_id = rules$dossier_id[[i]],
@@ -402,6 +573,141 @@ update_inclusion_snapshots_from_records <- function(conn, redcap_project_id, rec
     )
   }
   invisible(TRUE)
+}
+
+store_form_activity_daily <- function(conn, redcap_project_id, logs_result,
+                                      metadata_result = NULL,
+                                      snapshot_date = Sys.Date()) {
+  if (!isTRUE(logs_result$ok)) return(invisible(FALSE))
+  logs <- as_dt(logs_result$data)
+  DBI::dbExecute(
+    conn,
+    "DELETE FROM form_activity_daily_snapshots WHERE redcap_project_id = ? AND snapshot_date = ?",
+    params = list(redcap_project_id, as.character(as.Date(snapshot_date)))
+  )
+  if (nrow(logs) == 0) return(invisible(TRUE))
+
+  metadata <- if (is.null(metadata_result)) data.table::data.table() else as_dt(metadata_result$data)
+  known_forms <- if ("form_name" %in% names(metadata)) unique(as.character(metadata$form_name)) else character()
+  text <- log_text(logs)
+  unlock_events <- grepl("unlock|unlocked|déverrou|deverrou", text, ignore.case = TRUE)
+  lock_events <- grepl("lock|locked|verrou", text, ignore.case = TRUE) & !unlock_events
+  completion_events <- grepl("_complete|complete|completed|complété|complete form", text, ignore.case = TRUE)
+  keep <- completion_events | lock_events | unlock_events
+  if (!any(keep)) return(invisible(TRUE))
+
+  activity <- data.table::data.table(
+    activity_date = parse_log_dates(logs, snapshot_date),
+    form_name = extract_form_from_log(text, known_forms),
+    completion_events = as.integer(completion_events),
+    lock_events = as.integer(lock_events),
+    unlock_events = as.integer(unlock_events)
+  )[keep]
+  activity <- activity[, .(
+    completion_events = sum(completion_events, na.rm = TRUE),
+    lock_events = sum(lock_events, na.rm = TRUE),
+    unlock_events = sum(unlock_events, na.rm = TRUE)
+  ), by = .(activity_date, form_name)]
+  activity[, redcap_project_id := as.integer(redcap_project_id)]
+  activity[, snapshot_date := as.character(as.Date(snapshot_date))]
+  activity[, activity_date := as.character(activity_date)]
+  activity[, created_at := now_iso()]
+
+  insert_aggregate_rows(
+    conn,
+    "form_activity_daily_snapshots",
+    activity,
+    c(
+      "redcap_project_id", "snapshot_date", "activity_date", "form_name",
+      "completion_events", "lock_events", "unlock_events", "created_at"
+    )
+  )
+}
+
+is_record_creation_log <- function(text) {
+  creation_patterns <- c(
+    "create[sd]?\\s+(a\\s+)?record",
+    "record\\s+(was\\s+)?create[sd]?",
+    "new\\s+record",
+    "add(ed)?\\s+(a\\s+)?record",
+    "création\\s+d['’ ]?un\\s+enregistrement",
+    "enregistrement\\s+créé"
+  )
+  created <- Reduce(`|`, lapply(creation_patterns, grepl, x = text, ignore.case = TRUE, perl = TRUE))
+  excluded <- grepl(
+    "delete|deleted|remove|removed|export|user|role|rights|permission|dag|field|form|survey",
+    text,
+    ignore.case = TRUE
+  )
+  created & !excluded
+}
+
+store_user_activity_daily <- function(conn, redcap_project_id, logs_result,
+                                      snapshot_date = Sys.Date()) {
+  if (!isTRUE(logs_result$ok)) return(invisible(FALSE))
+  logs <- as_dt(logs_result$data)
+  DBI::dbExecute(
+    conn,
+    "DELETE FROM user_activity_daily_snapshots WHERE redcap_project_id = ? AND snapshot_date = ?",
+    params = list(redcap_project_id, as.character(as.Date(snapshot_date)))
+  )
+  if (nrow(logs) == 0) return(invisible(TRUE))
+
+  username <- as.character(get_col(logs, c("username", "user"), ""))
+  text <- log_text(logs)
+  activity_date <- parse_log_dates(logs, snapshot_date)
+  unlock_events <- grepl("unlock|unlocked|déverrou|deverrou", text, ignore.case = TRUE)
+  lock_events <- grepl("lock|locked|verrou", text, ignore.case = TRUE) & !unlock_events
+  completion_events <- grepl("_complete|complete|completed|complété|complete form", text, ignore.case = TRUE)
+  login_events <- grepl("login|log in|connexion|connecté|connected", text, ignore.case = TRUE)
+  record_creation_events <- is_record_creation_log(text)
+
+  activity <- data.table::data.table(
+    activity_date = activity_date,
+    username = username,
+    login_count = as.integer(login_events),
+    activity_count = 1L,
+    inclusion_count = as.integer(record_creation_events),
+    completion_events = as.integer(completion_events),
+    lock_events = as.integer(lock_events),
+    unlock_events = as.integer(unlock_events)
+  )[!is.na(username) & nzchar(username)]
+
+  if (nrow(activity) > 0) {
+    activity <- activity[, .(
+      login_count = sum(login_count, na.rm = TRUE),
+      activity_count = sum(activity_count, na.rm = TRUE),
+      inclusion_count = sum(inclusion_count, na.rm = TRUE),
+      completion_events = sum(completion_events, na.rm = TRUE),
+      lock_events = sum(lock_events, na.rm = TRUE),
+      unlock_events = sum(unlock_events, na.rm = TRUE)
+    ), by = .(activity_date, username)]
+  }
+
+  if (nrow(activity) == 0) return(invisible(TRUE))
+  activity <- activity[, .(
+    login_count = sum(login_count, na.rm = TRUE),
+    activity_count = sum(activity_count, na.rm = TRUE),
+    inclusion_count = sum(inclusion_count, na.rm = TRUE),
+    completion_events = sum(completion_events, na.rm = TRUE),
+    lock_events = sum(lock_events, na.rm = TRUE),
+    unlock_events = sum(unlock_events, na.rm = TRUE)
+  ), by = .(activity_date, username)]
+  activity[, redcap_project_id := as.integer(redcap_project_id)]
+  activity[, snapshot_date := as.character(as.Date(snapshot_date))]
+  activity[, activity_date := as.character(activity_date)]
+  activity[, created_at := now_iso()]
+
+  insert_aggregate_rows(
+    conn,
+    "user_activity_daily_snapshots",
+    activity,
+    c(
+      "redcap_project_id", "snapshot_date", "activity_date", "username",
+      "login_count", "activity_count", "inclusion_count", "completion_events",
+      "lock_events", "unlock_events", "created_at"
+    )
+  )
 }
 
 store_log_activity <- function(conn, redcap_project_id, logs_result, days = 30,
@@ -493,12 +799,15 @@ sync_redcap_project <- function(conn, redcap_project_id, days = 30,
     results$arms, results$events, results$instruments, results$repeating,
     dags_result = results$dags, snapshot_date = snapshot_date
   )
+  store_arm_event_snapshots(conn, redcap_project_id, results$arms, results$events, snapshot_date)
   store_metadata_snapshots(conn, redcap_project_id, results$metadata, records = results$records$data, repeating_result = results$repeating, snapshot_date = snapshot_date)
   store_dag_snapshots(conn, redcap_project_id, results$dags, snapshot_date)
   store_role_snapshots(conn, redcap_project_id, results$roles, snapshot_date)
   store_user_snapshots(conn, redcap_project_id, results$users, results$roles, results$user_role_mapping, results$dags, snapshot_date)
   store_record_metrics(conn, redcap_project_id, results$records, results$logs, snapshot_date)
   store_log_activity(conn, redcap_project_id, results$logs, days, snapshot_date)
+  store_form_activity_daily(conn, redcap_project_id, results$logs, results$metadata, snapshot_date)
+  store_user_activity_daily(conn, redcap_project_id, results$logs, snapshot_date)
 
   ok_count <- sum(vapply(results, function(x) isTRUE(x$ok), logical(1)))
   status <- if (ok_count > 0) "success" else "failed"

@@ -32,12 +32,19 @@ default_redcap_transport <- function(overrides = list()) {
       field_name = c("record_id", "date_inclusion", "age", "visit_status"),
       form_name = c("demographics", "demographics", "demographics", "followup"),
       field_type = c("text", "text", "text", "radio"),
-      field_label = c("ID", "Date inclusion", "Age", "Statut visite"),
+      field_label = c("ID", "<b>Date<br>inclusion</b>", "Age", "Statut visite"),
+      field_note = c("", "Format attendu AAAA-MM-JJ", "", ""),
+      field_annotation = c("", "", "", ""),
+      section_header = c("Identification", "", "", ""),
       required_field = c("y", "y", "", ""),
       identifier = c("", "", "", ""),
       branching_logic = c("", "", "", ""),
-      select_choices_or_calculations = c("", "", "", "1, Fait | 0, Non fait"),
+      select_choices_or_calculations = c("", "", "", "1, <strong>Fait</strong> | 0, Non fait"),
       text_validation_type_or_show_slider_number = c("", "date_ymd", "integer", ""),
+      text_validation_min = c("", "2020-01-01", "", ""),
+      text_validation_max = c("", "", "", ""),
+      matrix_group_name = c("", "", "", ""),
+      question_number = c("", "Q1", "Q2", "Q3"),
       stringsAsFactors = FALSE
     )),
     record = csv_response(c(
@@ -195,8 +202,14 @@ testthat::test_that("les utilisateurs, rôles et DAG sont mappés correctement",
 
   roles <- DBI::dbGetQuery(conn, "SELECT * FROM role_snapshots")
   dags <- DBI::dbGetQuery(conn, "SELECT * FROM dag_snapshots")
+  arms <- DBI::dbGetQuery(conn, "SELECT * FROM arm_snapshots")
+  events <- DBI::dbGetQuery(conn, "SELECT * FROM event_snapshots")
   testthat::expect_equal(nrow(roles), 2)
   testthat::expect_equal(nrow(dags), 2)
+  testthat::expect_equal(nrow(arms), 1)
+  testthat::expect_equal(arms$arm_name[[1]], "Bras 1")
+  testthat::expect_equal(nrow(events), 2)
+  testthat::expect_equal(events$unique_event_name, c("baseline_arm_1", "month_1_arm_1"))
 })
 
 testthat::test_that("un rôle utilisateur absent de l'export des rôles ne bloque pas la synchronisation", {
@@ -289,6 +302,37 @@ testthat::test_that("les indicateurs lisibles sont produits pour l'interface", {
   forms <- forms_completion(conn, fixture$dossier_id)
   testthat::expect_true(all(c("form_name", "completion_display") %in% names(forms)))
 
+  dictionary <- dossier_data_dictionary(conn, fixture$dossier_id)
+  testthat::expect_equal(nrow(dictionary), 4)
+  testthat::expect_true(all(c("Variable", "Nature", "Type analyse", "Libellé", "Modalités", "Contraintes", "REDCap", "Classe") %in% names(dictionary)))
+  testthat::expect_true(any(grepl("Date", dictionary$Nature, fixed = TRUE)))
+  testthat::expect_true(any(grepl("dict-type-date", dictionary$Classe, fixed = TRUE)))
+  testthat::expect_true(any(grepl("Date<br>inclusion", dictionary$Libellé, fixed = TRUE)))
+  testthat::expect_false(any(grepl("<strong>", dictionary$Modalités, fixed = TRUE)))
+  testthat::expect_true(any(grepl("<code>1</code><span>Fait</span>", dictionary$Modalités, fixed = TRUE)))
+  testthat::expect_true(any(grepl("min 2020-01-01", dictionary$Contraintes, fixed = TRUE)))
+
+  export_dictionary <- dossier_data_dictionary_export(conn, fixture$dossier_id)
+  testthat::expect_true(all(c("variable", "label", "nature", "type_analyse", "obligatoire", "nombre_modalites") %in% names(export_dictionary)))
+  testthat::expect_true(any(export_dictionary$label == "Date inclusion"))
+  testthat::expect_false(any(grepl("<b>|<strong>", export_dictionary$label)))
+
+  choice_mapping <- dossier_choice_mapping_export(conn, fixture$dossier_id)
+  testthat::expect_equal(choice_mapping[variable == "visit_status"]$code, c("0", "1"))
+  testthat::expect_equal(choice_mapping[variable == "visit_status"]$libelle, c("Non fait", "Fait"))
+  testthat::expect_false(any(choice_mapping$variable == "bmi_calc"))
+
+  zip_file <- tempfile(fileext = ".zip")
+  write_dictionary_export_zip(conn, fixture$dossier_id, zip_file)
+  zip_listing <- utils::unzip(zip_file, list = TRUE)
+  testthat::expect_true(all(c("dictionnaire.csv", "mapping_choix.csv") %in% zip_listing$Name))
+
+  events <- dossier_event_dictionary(conn, fixture$dossier_id)
+  testthat::expect_equal(events$`Nom unique`, c("baseline_arm_1", "month_1_arm_1"))
+
+  arms <- dossier_arm_dictionary(conn, fixture$dossier_id)
+  testthat::expect_equal(arms$Bras[[1]], "Bras 1")
+
   diagnostics <- dossier_sync_diagnostics(conn, dossier_id = fixture$dossier_id)
   testthat::expect_equal(diagnostics$pid[[1]], "123")
   testthat::expect_equal(diagnostics$project_info_rows[[1]], 1)
@@ -326,6 +370,163 @@ testthat::test_that("les logs sont agrégés sans persister les identifiants de 
   testthat::expect_equal(logs$record_deletes[[1]], 1)
   testthat::expect_equal(logs$records_touched[[1]], 2)
   testthat::expect_false(any(tolower(DBI::dbListFields(conn, "log_activity_snapshots")) %in% c("record", "record_id")))
+})
+
+testthat::test_that("les agrégats enregistrements et utilisateurs restent anonymisés", {
+  fixture <- sync_fixture()
+  conn <- fixture$conn
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  sync_redcap_project(
+    conn,
+    fixture$project_id,
+    transport = default_redcap_transport(overrides = list(
+      record = csv_response(c(
+        "record_id,date_inclusion,redcap_data_access_group,redcap_event_name,redcap_repeat_instrument,demographics_complete,followup_complete,visit_status",
+        "1,2026-06-01,site_a,baseline_arm_1,,2,1,",
+        "2,2026-06-12,site_b,baseline_arm_1,,1,2,1",
+        "3,2026-06-12,site_b,baseline_arm_1,,0,0,"
+      )),
+      log = json_response(data.frame(
+        username = c("alice", "alice", "alice", "bob", "bob", "bob"),
+        action = c(
+          "Login",
+          "Create record",
+          "Update demographics_complete = 2",
+          "Lock record for demographics",
+          "Unlock record for demographics",
+          "Create record"
+        ),
+        record = c("", "1", "1", "1", "1", "999"),
+        timestamp = c(
+          "2026-06-01 08:00",
+          "2026-06-01 08:30",
+          "2026-06-02 09:00",
+          "2026-06-03 10:00",
+          "2026-06-04 10:00",
+          "2026-06-05 10:00"
+        ),
+        stringsAsFactors = FALSE
+      ))
+    )),
+    token_provider = test_token_provider,
+    snapshot_date = "2026-06-14"
+  )
+
+  forms <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM form_snapshots WHERE form_name = 'demographics'"))
+  testthat::expect_equal(forms$status_incomplete_count[[1]], 1)
+  testthat::expect_equal(forms$status_unverified_count[[1]], 1)
+  testthat::expect_equal(forms$status_complete_count[[1]], 1)
+
+  inclusion_daily <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT inclusion_date, included_count FROM inclusion_daily_snapshots ORDER BY inclusion_date"))
+  testthat::expect_equal(inclusion_daily$inclusion_date, c("2026-06-01", "2026-06-12"))
+  testthat::expect_equal(inclusion_daily$included_count, c(1, 2))
+
+  form_activity <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM form_activity_daily_snapshots"))
+  testthat::expect_equal(sum(form_activity$completion_events), 1)
+  testthat::expect_equal(sum(form_activity$lock_events), 1)
+  testthat::expect_equal(sum(form_activity$unlock_events), 1)
+
+  user_activity <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM user_activity_daily_snapshots"))
+  testthat::expect_equal(sum(user_activity[username == "alice"]$login_count), 1)
+  testthat::expect_equal(sum(user_activity[username == "alice"]$inclusion_count), 1)
+  testthat::expect_equal(sum(user_activity[username == "alice"]$completion_events), 1)
+  testthat::expect_equal(sum(user_activity[username == "bob"]$lock_events), 1)
+  testthat::expect_equal(sum(user_activity[username == "bob"]$inclusion_count), 1)
+
+  other_dossier_id <- create_dossier(conn, "Autre cohorte", PROJECT_TYPES[[1]], generate_roadmap = FALSE)
+  other_project_id <- attach_redcap_project(conn, other_dossier_id, "999", is_inclusion_source = FALSE)
+  DBI::dbExecute(
+    conn,
+    "INSERT INTO user_snapshots(
+      redcap_project_id, snapshot_date, username, firstname, lastname,
+      email, expiration, unique_role_name, role_label, permission_type,
+      dag_unique_name, dag_label, data_export, direct_form_count,
+      has_sensitive_rights, design, user_rights, api_export, api_import,
+      record_delete, logging, data_quality_execute, created_at
+    ) VALUES (?, '2026-06-14', 'alice2', 'Alice', 'Martin',
+      'alice.martin@example.org', '', 'role_reader', 'Lecture', 'role',
+      '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?)",
+    params = list(other_project_id, now_iso())
+  )
+
+  status <- form_status_summary(conn, fixture$dossier_id)
+  testthat::expect_true("À compléter" %in% names(status))
+  timeline <- recording_timeline(conn, fixture$dossier_id)
+  testthat::expect_equal(sum(timeline$inclusions), 3)
+  testthat::expect_equal(sum(timeline$completions), 1)
+  directory <- dossier_user_directory(conn, fixture$dossier_id)
+  testthat::expect_true(any(grepl("Autre cohorte", directory$`Autres projets`)))
+
+  forbidden <- c("record", "record_id", "patient_id", "nom_patient", "prenom_patient", "date_naissance")
+  all_fields <- tolower(unlist(lapply(DBI::dbListTables(conn), function(tbl) DBI::dbListFields(conn, tbl))))
+  testthat::expect_false(any(all_fields %in% forbidden))
+})
+
+testthat::test_that("l'export filtré des enregistrements produit un ZIP sans persister les données", {
+  fixture <- sync_fixture()
+  conn <- fixture$conn
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  sync_redcap_project(
+    conn,
+    fixture$project_id,
+    transport = default_redcap_transport(),
+    token_provider = test_token_provider,
+    snapshot_date = "2026-06-14"
+  )
+
+  captured <- list()
+  export_transport <- function(endpoint, params, timeout_sec) {
+    if (identical(params$content, "record")) {
+      captured[[length(captured) + 1L]] <<- params
+    }
+    default_redcap_transport()(endpoint, params, timeout_sec)
+  }
+
+  zip_file <- tempfile(fileext = ".zip")
+  write_records_export_zip(
+    conn,
+    fixture$project_id,
+    zip_file,
+    arms = "1",
+    events = "month_1_arm_1",
+    forms = "followup",
+    filter_logic = "[visit_status] = '1'",
+    token_provider = test_token_provider,
+    transport = export_transport
+  )
+
+  testthat::expect_true(file.exists(zip_file))
+  zip_listing <- utils::unzip(zip_file, list = TRUE)
+  testthat::expect_true(all(c("enregistrements.csv", "dictionnaire.csv", "mapping_choix.csv") %in% zip_listing$Name))
+  testthat::expect_equal(captured[[1]]$forms, "followup")
+  testthat::expect_equal(captured[[1]]$events, "month_1_arm_1")
+  testthat::expect_equal(captured[[1]]$filterLogic, "[visit_status] = '1'")
+
+  extract_dir <- tempfile("records_export_")
+  dir.create(extract_dir, recursive = TRUE)
+  on.exit(unlink(extract_dir, recursive = TRUE, force = TRUE), add = TRUE)
+  utils::unzip(zip_file, exdir = extract_dir)
+  records <- data.table::fread(file.path(extract_dir, "enregistrements.csv"))
+  dictionary <- data.table::fread(file.path(extract_dir, "dictionnaire.csv"))
+  mapping <- data.table::fread(file.path(extract_dir, "mapping_choix.csv"))
+  testthat::expect_true("record_id" %in% names(records))
+  testthat::expect_equal(unique(dictionary$formulaire), "followup")
+  testthat::expect_equal(unique(mapping$variable), "visit_status")
+  testthat::expect_false("records" %in% DBI::dbListTables(conn))
+
+  captured <- list()
+  zip_file_arms <- tempfile(fileext = ".zip")
+  write_records_export_zip(
+    conn,
+    fixture$project_id,
+    zip_file_arms,
+    arms = "1",
+    token_provider = test_token_provider,
+    transport = export_transport
+  )
+  testthat::expect_equal(captured[[1]]$events, "baseline_arm_1,month_1_arm_1")
 })
 
 testthat::test_that("sync_all_redcap_projects ne supprime pas les anciens snapshots après échec", {

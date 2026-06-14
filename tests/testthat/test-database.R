@@ -7,7 +7,10 @@ testthat::test_that("la base initialise les tables attendues", {
     "dossiers", "redcap_projects", "inclusion_rules", "inclusion_snapshots",
     "user_access_snapshots", "data_quality_snapshots", "roadmap_tasks",
     "regulatory_documents", "sync_runs", "admin_import_batches", "app_settings",
-    "project_info_snapshots", "metadata_field_snapshots", "form_snapshots",
+    "project_info_snapshots", "metadata_field_snapshots", "arm_snapshots",
+    "event_snapshots", "form_snapshots",
+    "inclusion_daily_snapshots", "form_activity_daily_snapshots",
+    "user_activity_daily_snapshots",
     "dag_snapshots", "role_snapshots", "user_snapshots", "user_role_snapshots",
     "record_metric_snapshots", "log_activity_snapshots", "api_capability_snapshots"
   ) %in% tables))

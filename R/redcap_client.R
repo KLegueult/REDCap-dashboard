@@ -124,8 +124,16 @@ redcap_export_metadata <- function(endpoint, token, transport = NULL) {
   )
 }
 
+redcap_collapse_api_values <- function(x) {
+  if (is.null(x) || length(x) == 0) return(NULL)
+  values <- unique(trimws(as.character(x)))
+  values <- values[!is.na(values) & nzchar(values)]
+  if (length(values) == 0) NULL else paste(values, collapse = ",")
+}
+
 redcap_export_records <- function(endpoint, token, fields = NULL, forms = NULL,
-                                  events = NULL, transport = NULL) {
+                                  events = NULL, filter_logic = NULL,
+                                  transport = NULL) {
   body <- list(
     format = "csv",
     type = "flat",
@@ -136,9 +144,15 @@ redcap_export_records <- function(endpoint, token, fields = NULL, forms = NULL,
     exportDataAccessGroups = "true",
     returnFormat = "json"
   )
-  if (!is.null(fields) && length(fields) > 0) body$fields <- paste(fields, collapse = ",")
-  if (!is.null(forms) && length(forms) > 0) body$forms <- paste(forms, collapse = ",")
-  if (!is.null(events) && length(events) > 0) body$events <- paste(events, collapse = ",")
+  fields <- redcap_collapse_api_values(fields)
+  forms <- redcap_collapse_api_values(forms)
+  events <- redcap_collapse_api_values(events)
+  filter_logic <- trimws(as.character(filter_logic %||% ""))
+
+  if (!is.null(fields)) body$fields <- fields
+  if (!is.null(forms)) body$forms <- forms
+  if (!is.null(events)) body$events <- events
+  if (nzchar(filter_logic)) body$filterLogic <- filter_logic
 
   redcap_endpoint_result(endpoint, token, "record", body = body, response_format = "csv", timeout_sec = 300, transport = transport)
 }
@@ -195,4 +209,3 @@ redcap_export_logs <- function(endpoint, token, days = 30, reference_time = Sys.
     transport = transport
   )
 }
-
