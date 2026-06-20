@@ -18,5 +18,8 @@ Imports:
     httr2,
     jsonlite,
     keyring,
+    RedcapPack,
     testthat
+Remotes:
+    local::../RedcapPack
 Config/testthat/edition: 3

@@ -1,0 +1,217 @@
+.panel .selectize-control {
+  position: relative;
+  z-index: 20;
+}
+
+.shiny-input-container,
+.selectize-control,
+.selectize-input {
+  overflow: visible !important;
+}
+
+.panel:has(.selectize-input.dropdown-active),
+.table-section:has(.selectize-input.dropdown-active),
+.shiny-input-container:has(.selectize-input.dropdown-active) {
+  position: relative;
+  z-index: 10000;
+}
+
+.selectize-control:has(.selectize-input.dropdown-active),
+.panel .selectize-control:has(.selectize-input.dropdown-active) {
+  z-index: 10000;
+}
+
+.panel .selectize-dropdown,
+.selectize-dropdown {
+  z-index: 10001 !important;
+}
+
+code {
+  color: var(--ds-code-text);
+  background: var(--ds-code-bg);
+  border: 1px solid var(--ds-code-border);
+  border-radius: 4px;
+  padding: .05rem .3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: .86em;
+  box-shadow: 0 6px 18px rgba(21, 26, 45, .16);
+}
+
+pre,
+.shiny-text-output {
+  color: var(--ds-code-muted) !important;
+  background: var(--ds-code-bg) !important;
+  border: 1px solid var(--ds-code-border) !important;
+  border-radius: var(--radius-sm) !important;
+  padding: .75rem !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace !important;
+  font-size: .82rem !important;
+}
+
+.btn {
+  min-height: 2.25rem;
+  border-radius: var(--radius-sm) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0;
+}
+
+.btn + .btn {
+  margin-left: .4rem;
+}
+
+.btn-primary {
+  color: #4B3E12 !important;
+  background: linear-gradient(135deg, #FFE9A3 0%, var(--ds-accent-strong) 100%) !important;
+  border: 1px solid transparent !important;
+}
+
+.btn-secondary {
+  color: var(--ds-accent-primary-ink) !important;
+  background: rgba(184, 167, 228, .20) !important;
+  border: 1px solid rgba(184, 167, 228, .48) !important;
+}
+
+.btn-ghost {
+  color: #6C5A1D !important;
+  background: transparent !important;
+  border: 1px solid rgba(232, 199, 90, .48) !important;
+}
+
+.btn-danger {
+  color: #7E354D !important;
+  background: rgba(230, 185, 208, .32) !important;
+  border: 1px solid rgba(230, 185, 208, .70) !important;
+}
+
+.shiny-input-container {
+  width: 100% !important;
+  margin-bottom: .85rem;
+}
+
+input,
+select,
+textarea,
+.form-control,
+.form-select {
+  min-height: 2.35rem;
+  border: 1px solid rgba(222, 216, 242, .98) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--ds-text) !important;
+  background-color: rgba(255, 255, 255, .82) !important;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 1rem !important;
+  height: 1rem !important;
+  min-width: 1rem !important;
+  min-height: 1rem !important;
+  margin-top: .18rem;
+  accent-color: var(--ds-accent-primary-ink);
+  border-radius: 3px !important;
+  box-shadow: none !important;
+}
+
+.checkbox,
+.form-check {
+  min-height: 1.6rem;
+  margin: .3rem 0 .55rem;
+}
+
+.checkbox label,
+.form-check-label {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: .45rem;
+  line-height: 1.35;
+}
+
+textarea#record_export_filter_logic {
+  color: var(--ds-code-muted) !important;
+  background-color: var(--ds-code-bg) !important;
+  border-color: var(--ds-code-border) !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace !important;
+}
+
+textarea#record_export_filter_logic::placeholder {
+  color: var(--ds-code-muted) !important;
+  font-style: italic;
+  opacity: .62;
+}
+
+input:focus,
+select:focus,
+textarea:focus,
+.form-control:focus,
+.form-select:focus {
+  border-color: rgba(184, 167, 228, .90) !important;
+  box-shadow: 0 0 0 3px rgba(184, 167, 228, .20) !important;
+}
+
+label,
+.control-label {
+  margin-bottom: .35rem;
+  color: var(--ds-text-soft);
+  font-size: .82rem;
+  font-weight: 650;
+}
+
+.selectize-input {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+  height: auto !important;
+  min-height: 2.35rem;
+  border: 1px solid rgba(222, 216, 242, .98) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--ds-text) !important;
+  background: rgba(255, 255, 255, .82) !important;
+  box-shadow: none !important;
+}
+
+.selectize-input.focus {
+  border-color: rgba(184, 167, 228, .90) !important;
+  box-shadow: 0 0 0 3px rgba(184, 167, 228, .20) !important;
+}
+
+.selectize-input > input {
+  min-height: auto !important;
+  border: 0 !important;
+  color: var(--ds-text) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.selectize-control.multi .selectize-input > div {
+  max-width: 100%;
+  margin: .08rem .12rem .08rem 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+  border: 1px solid rgba(184, 167, 228, .42);
+  border-radius: 999px;
+  background: rgba(184, 167, 228, .18);
+  color: var(--ds-accent-primary-ink);
+}
+
+.selectize-dropdown {
+  border: 1px solid rgba(222, 216, 242, .98) !important;
+  overflow: hidden !important;
+  background: #FFFFFF !important;
+  color: var(--ds-text) !important;
+  box-shadow: 0 16px 38px rgba(86, 76, 128, .16) !important;
+}
+
+.selectize-dropdown-content {
+  max-height: 14rem !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  background: #FFFFFF !important;
+}
+
+.selectize-dropdown .active {
+  background: var(--ds-surface-soft) !important;
+  color: var(--ds-text) !important;
+}
+

@@ -1,32 +1,62 @@
 # Dashboard local de pilotage REDCap
 
-Application locale R Shiny pour suivre les dossiers projets REDCap administrés par Kevin Legueult.
+Application R Shiny locale pour piloter des dossiers projets REDCap, suivre leur synchronisation, contrôler les métadonnées, surveiller les inclusions et produire des packs d'export reproductibles.
 
-Le registre local SQLite est la source de vérité métier. REDCap est interrogé en lecture seule par API ou enrichi par imports CSV issus de l'Outil de requête de base de données.
+Le registre local SQLite est la source de vérité métier. REDCap est interrogé en lecture seule par API, et les records patients ne sont pas persistés dans SQLite.
 
-## Démarrage
+## Prérequis
+
+- R `>= 4.3`
+- Accès au serveur REDCap et aux tokens API nécessaires
+- Un trousseau local compatible avec `keyring` pour stocker les tokens
+
+## Installation
 
 ```r
-install.packages(c("shiny", "bslib", "DBI", "RSQLite", "data.table", "httr2", "jsonlite", "keyring", "testthat"))
+install.packages("renv")
+renv::restore()
+```
+
+Si `renv` n'est pas utilisé, installer au minimum les paquets déclarés dans `DESCRIPTION`.
+
+## Lancer l'application
+
+```r
 shiny::runApp()
 ```
 
-La base locale est créée automatiquement dans `data/redcap_dashboard.sqlite`.
+La base locale est créée automatiquement dans `data/redcap_dashboard.sqlite`. Pour utiliser un autre chemin:
 
-## Synchronisation REDCap
+```sh
+export REDCAP_DASHBOARD_DB="/chemin/redcap_dashboard.sqlite"
+```
 
-L'onglet `Synchronisation` interroge REDCap en lecture seule pour chaque PID configuré. La couche API collecte ce que le token autorise: informations projet, metadata, records en mémoire, utilisateurs, rôles, Data Access Groups, bras, events, instruments, formulaires répétés et logs.
+## Première utilisation
 
-Chaque endpoint est journalisé séparément comme `ok`, `refuse` ou `erreur`. Un refus partiel ne bloque donc pas les autres indicateurs.
+1. Ouvrir l'onglet `Paramètres` et définir l'endpoint API REDCap global.
+2. Créer un `Dossier projet` dans l'onglet `Dossiers`.
+3. Rattacher un ou plusieurs `Projet REDCap` avec leur PID.
+4. Enregistrer le token dans le trousseau via le nom de clé affiché.
+5. Définir le PID source et la règle d'inclusion si le suivi des inclusions est attendu.
+6. Lancer la synchronisation depuis l'onglet `Synchronisation`.
 
-## Sécurité
+## Utilisation
 
-Les tokens API REDCap ne sont jamais stockés dans SQLite. L'application utilise le trousseau local macOS via `keyring` et conserve seulement les noms de clés.
+- `File d'action`: signaux prioritaires, scores santé et vue portefeuille.
+- `Dossiers`: création des dossiers, rattachement des PID, règles d'inclusion.
+- `Fiche dossier`: analyse par dossier, avec filtrage optionnel sur un PID précis.
+- `Enregistrements`: export ZIP des records REDCap selon PID, formulaires, variables et logique REDCap.
+- `Dictionnaire`: consultation et export ZIP des métadonnées, événements, bras et mapping de choix.
+- `Utilisateurs` et `Accès et logs`: droits, rôles, activité et signaux d'audit.
 
-Les records REDCap sont lus uniquement pendant la synchronisation, puis supprimés de la mémoire R. SQLite conserve seulement des métadonnées, statuts, snapshots d'activité et agrégats.
+Les exports ZIP contiennent les CSV utiles et un `manifest.json` décrivant le contexte, les filtres, les compteurs et les empreintes des fichiers.
 
 ## Tests
 
 ```r
 source("tests/testthat.R")
 ```
+
+## Documentation technique
+
+La description détaillée de l'architecture est dans [`docs/architecture.html`](docs/architecture.html).

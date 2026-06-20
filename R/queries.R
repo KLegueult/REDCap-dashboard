@@ -1,18 +1,3 @@
-latest_inclusion_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*
-     FROM inclusion_snapshots s
-     JOIN (
-       SELECT dossier_id, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM inclusion_snapshots
-       GROUP BY dossier_id
-     ) latest
-       ON latest.dossier_id = s.dossier_id
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
-}
-
 inactivity_alerts <- function(conn, reference_date = Sys.Date(), threshold_days = 30) {
   latest <- latest_inclusion_snapshots(conn)
   if (nrow(latest) == 0) {
@@ -25,169 +10,6 @@ inactivity_alerts <- function(conn, reference_date = Sys.Date(), threshold_days 
   out[is.na(days_since_last_inclusion), days_since_last_inclusion := Inf]
   out[, inactive := days_since_last_inclusion >= threshold_days]
   out[inactive == TRUE]
-}
-
-latest_quality_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT q.*, p.dossier_id, p.pid
-     FROM data_quality_snapshots q
-     JOIN redcap_projects p ON p.id = q.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM data_quality_snapshots
-       GROUP BY redcap_project_id
-     ) latest
-       ON latest.redcap_project_id = q.redcap_project_id
-      AND latest.marker = q.snapshot_date || printf('%010d', q.id)"
-  ))
-}
-
-latest_project_info_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM project_info_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM project_info_snapshots
-       GROUP BY redcap_project_id
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
-}
-
-latest_form_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM form_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, form_name, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM form_snapshots
-       GROUP BY redcap_project_id, form_name
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.form_name = s.form_name
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
-}
-
-latest_user_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM user_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, username, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM user_snapshots
-       GROUP BY redcap_project_id, username
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.username = s.username
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
-}
-
-latest_record_metric_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM record_metric_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM record_metric_snapshots
-       GROUP BY redcap_project_id
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
-}
-
-latest_log_activity_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM log_activity_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM log_activity_snapshots
-       GROUP BY redcap_project_id
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
-}
-
-latest_inclusion_daily_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM inclusion_daily_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, MAX(snapshot_date) AS snapshot_date
-       FROM inclusion_daily_snapshots
-       GROUP BY redcap_project_id
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.snapshot_date = s.snapshot_date"
-  ))
-}
-
-latest_form_activity_daily_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM form_activity_daily_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, MAX(snapshot_date) AS snapshot_date
-       FROM form_activity_daily_snapshots
-       GROUP BY redcap_project_id
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.snapshot_date = s.snapshot_date"
-  ))
-}
-
-latest_user_activity_daily_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM user_activity_daily_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, MAX(snapshot_date) AS snapshot_date
-       FROM user_activity_daily_snapshots
-       GROUP BY redcap_project_id
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.snapshot_date = s.snapshot_date"
-  ))
-}
-
-latest_api_capability_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM api_capability_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, endpoint_name, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM api_capability_snapshots
-       GROUP BY redcap_project_id, endpoint_name
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.endpoint_name = s.endpoint_name
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
 }
 
 dossier_sync_diagnostics <- function(conn, dossier_id = NULL, redcap_project_id = NULL) {
@@ -239,6 +61,18 @@ dossier_sync_diagnostics <- function(conn, dossier_id = NULL, redcap_project_id 
   )
   out <- Reduce(function(x, y) merge(x, y, by = "redcap_project_id", all.x = TRUE), c(list(projects), counts))
 
+  records <- latest_record_metric_snapshots(conn)
+  records <- records[redcap_project_id %in% out$redcap_project_id]
+  records_summary <- if (nrow(records) > 0) {
+    records[, .(
+      total_records = sum(total_records, na.rm = TRUE),
+      total_record_rows = sum(total_rows, na.rm = TRUE)
+    ), by = redcap_project_id]
+  } else {
+    data.table::data.table(redcap_project_id = integer(), total_records = integer(), total_record_rows = integer())
+  }
+  out <- merge(out, records_summary, by = "redcap_project_id", all.x = TRUE)
+
   caps <- latest_api_capability_snapshots(conn)
   caps <- caps[redcap_project_id %in% out$redcap_project_id]
   caps_summary <- if (nrow(caps) > 0) {
@@ -255,7 +89,8 @@ dossier_sync_diagnostics <- function(conn, dossier_id = NULL, redcap_project_id 
   numeric_cols <- setdiff(names(out), c("dossier", "pid", "phase", "last_sync_at"))
   numeric_cols <- intersect(numeric_cols, c(
     "project_info_rows", "metadata_rows", "form_rows", "user_rows",
-    "record_metric_rows", "log_rows", "quality_rows", "api_ok", "api_refuse", "api_error"
+    "record_metric_rows", "total_records", "total_record_rows",
+    "log_rows", "quality_rows", "api_ok", "api_refuse", "api_error"
   ))
   for (col in numeric_cols) out[is.na(get(col)), (col) := 0L]
   out[, sync_state := data.table::fifelse(
@@ -338,12 +173,16 @@ project_overview <- function(conn) {
   out[]
 }
 
-dossier_indicator_cards <- function(conn, dossier_id, reference_date = Sys.Date()) {
+dossier_indicator_cards <- function(conn, dossier_id, redcap_project_id = NULL,
+                                    reference_date = Sys.Date()) {
   target_dossier_id <- as.integer(dossier_id)
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   overview <- project_overview(conn)
   overview <- overview[overview[["dossier_id"]] == target_dossier_id]
+  if (!is.na(target_project_id)) overview <- overview[overview[["redcap_project_id"]] == target_project_id]
   inclusions <- latest_inclusion_snapshots(conn)
   inclusions <- inclusions[inclusions[["dossier_id"]] == target_dossier_id]
+  if (!is.na(target_project_id)) inclusions <- inclusions[inclusions[["redcap_project_id"]] == target_project_id]
 
   total_records <- if (nrow(overview) == 0) 0 else sum(overview$records, na.rm = TRUE)
   total_users <- if (nrow(overview) == 0) 0 else sum(overview$utilisateurs, na.rm = TRUE)
@@ -382,30 +221,34 @@ dossier_indicator_cards <- function(conn, dossier_id, reference_date = Sys.Date(
   )
 }
 
-inclusion_history <- function(conn, dossier_id) {
-  out <- data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT snapshot_date, SUM(included_count) AS included_count,
+inclusion_history <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
+  sql <- "SELECT snapshot_date, SUM(included_count) AS included_count,
             SUM(included_7_days) AS included_7_days,
             SUM(included_30_days) AS included_30_days,
             AVG(daily_rate_30_days) AS daily_rate_30_days,
             MAX(last_inclusion_date) AS last_inclusion_date
      FROM inclusion_snapshots
-     WHERE dossier_id = ?
-     GROUP BY snapshot_date
-     ORDER BY snapshot_date",
-    params = list(as.integer(dossier_id))
-  ))
+     WHERE dossier_id = ?"
+  params <- list(as.integer(dossier_id))
+  if (!is.na(target_project_id)) {
+    sql <- paste(sql, "AND redcap_project_id = ?")
+    params <- c(params, list(target_project_id))
+  }
+  sql <- paste(sql, "GROUP BY snapshot_date ORDER BY snapshot_date")
+  out <- data.table::as.data.table(DBI::dbGetQuery(conn, sql, params = params))
   if (nrow(out) == 0) return(out)
   out[, snapshot_date := as.Date(snapshot_date)]
   out[, new_since_previous := included_count - data.table::shift(included_count, fill = included_count[[1]])]
   out[]
 }
 
-users_by_role <- function(conn, dossier_id) {
+users_by_role <- function(conn, dossier_id, redcap_project_id = NULL) {
   target_dossier_id <- as.integer(dossier_id)
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   users <- latest_user_snapshots(conn)
   users <- users[users[["dossier_id"]] == target_dossier_id]
+  if (!is.na(target_project_id)) users <- users[users[["redcap_project_id"]] == target_project_id]
   if (nrow(users) == 0) return(users)
   users[, role_display := role_label]
   users[is.na(role_display) | !nzchar(role_display), role_display := unique_role_name]
@@ -417,17 +260,19 @@ users_by_role <- function(conn, dossier_id) {
   ), by = role_display][order(-utilisateurs, role_display)]
 }
 
-forms_completion <- function(conn, dossier_id) {
+forms_completion <- function(conn, dossier_id, redcap_project_id = NULL) {
   target_dossier_id <- as.integer(dossier_id)
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   forms <- latest_form_snapshots(conn)
   forms <- forms[forms[["dossier_id"]] == target_dossier_id]
+  if (!is.na(target_project_id)) forms <- forms[forms[["redcap_project_id"]] == target_project_id]
   if (nrow(forms) == 0) return(forms)
   forms[, completion_display := data.table::fifelse(is.na(pct_complete), 0, pct_complete)]
   forms[order(completion_display, form_name)]
 }
 
-form_status_summary <- function(conn, dossier_id) {
-  forms <- forms_completion(conn, dossier_id)
+form_status_summary <- function(conn, dossier_id, redcap_project_id = NULL) {
+  forms <- forms_completion(conn, dossier_id, redcap_project_id)
   if (nrow(forms) == 0) return(forms)
   for (col in c(
     "status_incomplete_count", "status_unverified_count",
@@ -464,12 +309,15 @@ form_status_summary <- function(conn, dossier_id) {
   )]
 }
 
-dossier_recording_cards <- function(conn, dossier_id) {
-  forms <- forms_completion(conn, dossier_id)
+dossier_recording_cards <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
+  forms <- forms_completion(conn, dossier_id, redcap_project_id)
   daily <- latest_inclusion_daily_snapshots(conn)
   daily <- daily[daily[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) daily <- daily[daily[["redcap_project_id"]] == target_project_id]
   activity <- latest_form_activity_daily_snapshots(conn)
   activity <- activity[activity[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) activity <- activity[activity[["redcap_project_id"]] == target_project_id]
 
   if (nrow(forms) > 0) {
     for (col in c("status_incomplete_count", "status_unverified_count", "status_complete_count", "status_missing_count")) {
@@ -502,9 +350,11 @@ dossier_recording_cards <- function(conn, dossier_id) {
   )
 }
 
-recording_timeline <- function(conn, dossier_id) {
+recording_timeline <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   daily <- latest_inclusion_daily_snapshots(conn)
   daily <- daily[daily[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) daily <- daily[daily[["redcap_project_id"]] == target_project_id]
   inclusions <- if (nrow(daily) > 0) {
     daily[, .(inclusions = sum(included_count, na.rm = TRUE)), by = .(date = as.Date(inclusion_date))]
   } else {
@@ -513,6 +363,7 @@ recording_timeline <- function(conn, dossier_id) {
 
   activity <- latest_form_activity_daily_snapshots(conn)
   activity <- activity[activity[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) activity <- activity[activity[["redcap_project_id"]] == target_project_id]
   completions <- if (nrow(activity) > 0) {
     activity[, .(completions = sum(completion_events, na.rm = TRUE)), by = .(date = as.Date(activity_date))]
   } else {
@@ -525,9 +376,11 @@ recording_timeline <- function(conn, dossier_id) {
   out[order(date)]
 }
 
-form_lock_trend <- function(conn, dossier_id) {
+form_lock_trend <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   activity <- latest_form_activity_daily_snapshots(conn)
   activity <- activity[activity[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) activity <- activity[activity[["redcap_project_id"]] == target_project_id]
   if (nrow(activity) == 0) return(activity)
   out <- activity[, .(
     verrouillages = sum(lock_events, na.rm = TRUE),
@@ -563,8 +416,9 @@ user_other_projects <- function(all_users, target_dossier_id, username, email) {
   paste(matches$label, collapse = "; ")
 }
 
-dossier_user_directory <- function(conn, dossier_id) {
+dossier_user_directory <- function(conn, dossier_id, redcap_project_id = NULL) {
   target <- as.integer(dossier_id)
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   users <- latest_user_snapshots(conn)
   if (nrow(users) == 0) return(users)
 
@@ -573,10 +427,12 @@ dossier_user_directory <- function(conn, dossier_id) {
   all_users[, email_key := tolower(trimws(email %||% ""))]
   all_users[, username_key := tolower(trimws(username %||% ""))]
   target_users <- all_users[dossier_id == target]
+  if (!is.na(target_project_id)) target_users <- target_users[redcap_project_id == target_project_id]
   if (nrow(target_users) == 0) return(target_users)
 
   activity <- latest_user_activity_daily_snapshots(conn)
   activity <- activity[activity[["dossier_id"]] == target]
+  if (!is.na(target_project_id)) activity <- activity[activity[["redcap_project_id"]] == target_project_id]
   activity_summary <- if (nrow(activity) > 0) {
     activity[, .(
       Connexions = sum(login_count, na.rm = TRUE),
@@ -625,9 +481,11 @@ dossier_user_directory <- function(conn, dossier_id) {
   )]
 }
 
-user_activity_timeline <- function(conn, dossier_id) {
+user_activity_timeline <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   activity <- latest_user_activity_daily_snapshots(conn)
   activity <- activity[activity[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) activity <- activity[activity[["redcap_project_id"]] == target_project_id]
   if (nrow(activity) == 0) return(activity)
   activity[, .(
     connexions = sum(login_count, na.rm = TRUE),
@@ -635,9 +493,11 @@ user_activity_timeline <- function(conn, dossier_id) {
   ), by = .(date = as.Date(activity_date), username)][order(date, username)]
 }
 
-user_inclusion_timeline <- function(conn, dossier_id) {
+user_inclusion_timeline <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   activity <- latest_user_activity_daily_snapshots(conn)
   activity <- activity[activity[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) activity <- activity[activity[["redcap_project_id"]] == target_project_id]
   if (nrow(activity) == 0) return(activity)
   out <- activity[, .(
     inclusions = sum(inclusion_count, na.rm = TRUE)
@@ -646,171 +506,7 @@ user_inclusion_timeline <- function(conn, dossier_id) {
 }
 
 list_action_queue <- function(conn, reference_date = Sys.Date(), threshold_days = 30) {
-  actions <- data.table::data.table(
-    categorie = character(),
-    dossier_id = integer(),
-    dossier = character(),
-    signal = character(),
-    echeance = character(),
-    severite = character()
-  )
-
-  overdue <- data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT d.id AS dossier_id, d.title AS dossier, t.title, t.due_date, t.status
-     FROM roadmap_tasks t
-     JOIN dossiers d ON d.id = t.dossier_id
-     WHERE t.status IN ('a_faire', 'en_cours', 'en_attente', 'bloque')
-       AND t.due_date IS NOT NULL
-       AND t.due_date <= ?",
-    params = list(as.character(as.Date(reference_date)))
-  ))
-  if (nrow(overdue) > 0) {
-    actions <- rbind(actions, overdue[, .(
-      categorie = "Roadmap",
-      dossier_id,
-      dossier,
-      signal = title,
-      echeance = due_date,
-      severite = data.table::fifelse(status == "bloque", "haute", "moyenne")
-    )], fill = TRUE)
-  }
-
-  blocked <- data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT id AS dossier_id, title AS dossier
-     FROM dossiers
-     WHERE pilotage_status = 'bloque'"
-  ))
-  if (nrow(blocked) > 0) {
-    actions <- rbind(actions, blocked[, .(
-      categorie = "Pilotage",
-      dossier_id,
-      dossier,
-      signal = "Dossier bloqué",
-      echeance = NA_character_,
-      severite = "haute"
-    )], fill = TRUE)
-  }
-
-  inactive <- inactivity_alerts(conn, reference_date, threshold_days)
-  if (nrow(inactive) > 0) {
-    actions <- rbind(actions, inactive[, .(
-      categorie = "Inclusions",
-      dossier_id,
-      dossier = title,
-      signal = paste0("Aucune inclusion depuis ", days_since_last_inclusion, " jours"),
-      echeance = NA_character_,
-      severite = "moyenne"
-    )], fill = TRUE)
-  }
-
-  quality <- latest_quality_snapshots(conn)
-  if (nrow(quality) > 0) {
-    dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT id, title FROM dossiers"))
-    quality <- merge(quality[active_errors > 0], dossiers, by.x = "dossier_id", by.y = "id", all.x = TRUE)
-    if (nrow(quality) > 0) {
-      actions <- rbind(actions, quality[, .(
-      categorie = "Qualité",
-      dossier_id,
-      dossier = title,
-      signal = paste0(active_errors, " anomalie(s) active(s) sur ", rule_count, " règle(s)"),
-      echeance = NA_character_,
-      severite = data.table::fifelse(active_errors >= 10, "haute", "moyenne")
-    )], fill = TRUE)
-    }
-  }
-
-  users <- latest_user_snapshots(conn)
-  if (nrow(users) > 0) {
-    dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT id, title FROM dossiers"))
-    users <- merge(users, dossiers, by.x = "dossier_id", by.y = "id", all.x = TRUE)
-
-    sensitive <- users[has_sensitive_rights == 1]
-    if (nrow(sensitive) > 0) {
-      actions <- rbind(actions, sensitive[, .(
-        categorie = "Droits",
-        dossier_id,
-        dossier = title,
-        signal = paste0(username, " a des droits sensibles"),
-        echeance = NA_character_,
-        severite = "haute"
-      )], fill = TRUE)
-    }
-
-    no_role <- users[permission_type %in% c("none", "direct")]
-    if (nrow(no_role) > 0) {
-      actions <- rbind(actions, no_role[, .(
-        categorie = "Droits",
-        dossier_id,
-        dossier = title,
-        signal = paste0(username, " sans rôle REDCap structuré"),
-        echeance = NA_character_,
-        severite = "moyenne"
-      )], fill = TRUE)
-    }
-
-    expired <- users[!is.na(expiration) & nzchar(expiration) & suppressWarnings(as.Date(expiration) < as.Date(reference_date))]
-    if (nrow(expired) > 0) {
-      actions <- rbind(actions, expired[, .(
-        categorie = "Droits",
-        dossier_id,
-        dossier = title,
-        signal = paste0(username, " a un accès expiré"),
-        echeance = expiration,
-        severite = "haute"
-      )], fill = TRUE)
-    }
-  }
-
-  logs <- latest_log_activity_snapshots(conn)
-  if (nrow(logs) > 0) {
-    dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT id, title FROM dossiers"))
-    logs <- merge(logs, dossiers, by.x = "dossier_id", by.y = "id", all.x = TRUE)
-    inactive_logs <- logs[total_events == 0]
-    if (nrow(inactive_logs) > 0) {
-      actions <- rbind(actions, inactive_logs[, .(
-        categorie = "Activité",
-        dossier_id,
-        dossier = title,
-        signal = paste0("Aucune activité REDCap sur ", days, " jours"),
-        echeance = NA_character_,
-        severite = "moyenne"
-      )], fill = TRUE)
-    }
-
-    risky_logs <- logs[record_deletes > 0 | exports >= 10]
-    if (nrow(risky_logs) > 0) {
-      actions <- rbind(actions, risky_logs[, .(
-        categorie = "Logs",
-        dossier_id,
-        dossier = title,
-        signal = paste0(record_deletes, " suppression(s), ", exports, " export(s)"),
-        echeance = NA_character_,
-        severite = data.table::fifelse(record_deletes > 0, "haute", "moyenne")
-      )], fill = TRUE)
-    }
-  }
-
-  forms <- latest_form_snapshots(conn)
-  if (nrow(forms) > 0) {
-    dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT id, title FROM dossiers"))
-    forms <- merge(forms, dossiers, by.x = "dossier_id", by.y = "id", all.x = TRUE)
-    weak_forms <- forms[(is.na(records_with_data) | records_with_data == 0) | (!is.na(pct_complete) & pct_complete < 50)]
-    if (nrow(weak_forms) > 0) {
-      actions <- rbind(actions, weak_forms[, .(
-        categorie = "Formulaires",
-        dossier_id,
-        dossier = title,
-        signal = paste0(form_name, " peu ou pas rempli"),
-        echeance = NA_character_,
-        severite = "basse"
-      )], fill = TRUE)
-    }
-  }
-
-  if (nrow(actions) == 0) return(actions)
-  actions[order(match(severite, c("haute", "moyenne", "basse")), categorie, dossier)]
+  pilotage_action_queue(conn, reference_date = reference_date, threshold_days = threshold_days)
 }
 
 dashboard_counts <- function(conn, reference_date = Sys.Date()) {
@@ -836,57 +532,158 @@ dashboard_counts <- function(conn, reference_date = Sys.Date()) {
   )
 }
 
-latest_metadata_field_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM metadata_field_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, field_name, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM metadata_field_snapshots
-       GROUP BY redcap_project_id, field_name
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.field_name = s.field_name
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
+dashboard_key_indicators <- function(conn, reference_date = Sys.Date()) {
+  reference_date <- as.Date(reference_date)
+  overview <- project_overview(conn)
+  dossiers_count <- DBI::dbGetQuery(conn, "SELECT COUNT(*) AS n FROM dossiers")$n[[1]]
+  signals <- pilotage_signals(conn, reference_date = reference_date)
+  actions <- list_action_queue(conn, reference_date = reference_date)
+
+  records <- if (nrow(overview) == 0) 0 else sum(overview$records, na.rm = TRUE)
+  inclusions_30j <- if (nrow(overview) == 0) 0 else sum(overview$inclusions_30j, na.rm = TRUE)
+  rythme_30j <- if (nrow(overview) == 0) 0 else sum(overview$rythme_30j, na.rm = TRUE)
+  users <- if (nrow(overview) == 0) 0 else sum(overview$utilisateurs, na.rm = TRUE)
+  sensitive_rights <- if (nrow(overview) == 0) 0 else sum(overview$droits_sensibles, na.rm = TRUE)
+  high_signals <- if (nrow(signals) == 0) 0 else sum(signals$severite == "haute", na.rm = TRUE)
+  due_actions <- if (nrow(actions) == 0) 0 else sum(!is.na(suppressWarnings(as.Date(actions$echeance))) & suppressWarnings(as.Date(actions$echeance)) <= reference_date, na.rm = TRUE)
+
+  data.frame(
+    label = c("Dossiers", "Projets REDCap", "Records", "Inclusions 30 j", "Utilisateurs", "Alertes critiques"),
+    value = c(
+      format(dossiers_count, big.mark = " ", scientific = FALSE),
+      format(nrow(overview), big.mark = " ", scientific = FALSE),
+      format(records, big.mark = " ", scientific = FALSE),
+      format(inclusions_30j, big.mark = " ", scientific = FALSE),
+      format(users, big.mark = " ", scientific = FALSE),
+      format(high_signals, big.mark = " ", scientific = FALSE)
+    ),
+    detail = c(
+      paste0(nrow(actions), " action(s) à vérifier"),
+      "PID rattachés au portefeuille",
+      "dernier snapshot synchronisé",
+      paste0("rythme ", format(round(rythme_30j, 2), decimal.mark = ","), " / jour"),
+      paste0(sensitive_rights, " droit(s) sensible(s)"),
+      paste0(due_actions, " action(s) dues")
+    ),
+    severity = c("basse", "basse", "basse", "basse", if (sensitive_rights > 0) "moyenne" else "basse", if (high_signals > 0) "haute" else "basse"),
+    stringsAsFactors = FALSE
+  )
 }
 
-latest_arm_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM arm_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, IFNULL(CAST(arm_num AS TEXT), '') AS arm_key,
-              MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM arm_snapshots
-       GROUP BY redcap_project_id, IFNULL(CAST(arm_num AS TEXT), '')
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.arm_key = IFNULL(CAST(s.arm_num AS TEXT), '')
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
+dashboard_project_matrix <- function(conn, reference_date = Sys.Date()) {
+  overview <- project_overview(conn)
+  if (nrow(overview) == 0) {
+    return(data.table::data.table(Message = "Aucun projet REDCap rattaché."))
+  }
+
+  signals <- operational_signals(conn, reference_date = reference_date)
+  signal_summary <- if (nrow(signals) > 0) {
+    signals[!is.na(pid) & nzchar(pid), .(
+      alertes = .N,
+      critiques = sum(severite == "haute", na.rm = TRUE)
+    ), by = .(dossier, pid)]
+  } else {
+    data.table::data.table(dossier = character(), pid = character(), alertes = integer(), critiques = integer())
+  }
+  out <- merge(overview, signal_summary, by = c("dossier", "pid"), all.x = TRUE)
+  for (col in c("alertes", "critiques")) out[is.na(get(col)), (col) := 0L]
+  out[, phase_label := label_from_named(REDCAP_PHASES, phase)]
+  out[, completion_display := data.table::fifelse(is.na(completion_moyenne), "NA", paste0(format(round(completion_moyenne, 1), decimal.mark = ","), " %"))]
+  out[, derniere_inclusion_display := as.character(derniere_inclusion)]
+  out[is.na(derniere_inclusion_display), derniere_inclusion_display := ""]
+
+  out[order(-critiques, -records, dossier, pid), .(
+    Dossier = dossier,
+    PID = pid,
+    Phase = phase_label,
+    Records = records,
+    `Inclusions 30 j` = inclusions_30j,
+    `Rythme /j` = rythme_30j,
+    Utilisateurs = utilisateurs,
+    `Droits sensibles` = droits_sensibles,
+    Formulaires = formulaires,
+    `Complétion moy.` = completion_display,
+    `Logs 30 j` = evenements_30j,
+    `Alertes critiques` = critiques,
+    `Dernière inclusion` = derniere_inclusion_display
+  )]
 }
 
-latest_event_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM event_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, IFNULL(unique_event_name, event_name) AS event_key,
-              MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM event_snapshots
-       GROUP BY redcap_project_id, IFNULL(unique_event_name, event_name)
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.event_key = IFNULL(s.unique_event_name, s.event_name)
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
+dashboard_priority_actions <- function(conn, reference_date = Sys.Date()) {
+  actions <- list_action_queue(conn, reference_date = reference_date)
+  if (nrow(actions) == 0) {
+    return(data.table::data.table(Message = "Aucune action prioritaire."))
+  }
+  actions[, priorite := data.table::fcase(
+    severite == "haute", "Critique",
+    severite == "moyenne", "À surveiller",
+    default = "Information"
+  )]
+  actions[is.na(echeance) | !nzchar(echeance), echeance := ""]
+  actions[order(pilotage_severity_rank(severite), dossier, categorie), .(
+    Priorité = priorite,
+    Dossier = dossier,
+    Sujet = categorie,
+    `À vérifier` = signal,
+    Échéance = echeance
+  )]
+}
+
+task_badge_html <- function(value, label, prefix) {
+  value <- gsub("[^a-z0-9_-]+", "-", tolower(as.character(value %||% "")))
+  value <- gsub("(^-+|-+$)", "", value)
+  class <- paste0("task-badge task-", prefix, " task-", prefix, "-", value)
+  paste0("<span class=\"", class, "\">", dictionary_escape(label), "</span>")
+}
+
+task_code_html <- function(task_code) {
+  paste0("<code class=\"task-code\">", dictionary_escape(task_code), "</code>")
+}
+
+dashboard_project_tasks <- function(conn, include_completed = FALSE) {
+  tasks <- list_roadmap_tasks(conn, include_completed = include_completed)
+  if (nrow(tasks) == 0) {
+    return(data.table::data.table(Message = "Aucune tâche de projet."))
+  }
+  tasks[is.na(task_code) | !nzchar(task_code), task_code := paste0("T-", sprintf("%03d", id))]
+  tasks[is.na(pid), pid := ""]
+  tasks[, task_group_label := label_from_named(TASK_GROUPS, vapply(task_group, normalize_task_group, character(1)))]
+  tasks[, importance_label := label_from_named(TASK_IMPORTANCE, importance)]
+  tasks[, status_label := label_from_named(TASK_STATUSES, status)]
+  tasks[is.na(due_date) | !nzchar(due_date), due_date := ""]
+  tasks[, created_date := as.character(as.Date(substr(created_at, 1, 10)))]
+  tasks[is.na(created_date), created_date := ""]
+
+  tasks[, .(
+    .task_id = id,
+    ID = task_code_html(task_code),
+    Dossier = dictionary_escape(dossier),
+    PID = dictionary_escape(pid),
+    Type = dictionary_escape(task_group_label),
+    Tâche = dictionary_escape(title),
+    `Assigné à` = dictionary_escape(owner),
+    Importance = mapply(task_badge_html, importance, importance_label, MoreArgs = list(prefix = "importance"), USE.NAMES = FALSE),
+    `Créée le` = created_date,
+    Échéance = due_date,
+    Statut = mapply(task_badge_html, status, status_label, MoreArgs = list(prefix = "status"), USE.NAMES = FALSE)
+  )]
+}
+
+dashboard_main_indicators <- function(conn, reference_date = Sys.Date()) {
+  out <- portfolio_indicators(conn, reference_date = reference_date)
+  if (nrow(out) == 0) return(data.table::data.table(Message = "Aucun indicateur."))
+  out[, niveau := data.table::fcase(
+    severite == "haute", "Critique",
+    severite == "moyenne", "À surveiller",
+    default = "Suivi"
+  )]
+  out[, .(
+    Axe = axe,
+    Indicateur = indicateur,
+    Valeur = valeur,
+    Contexte = detail,
+    Niveau = niveau
+  )]
 }
 
 dictionary_escape <- function(x) {
@@ -1093,14 +890,18 @@ dictionary_redcap_html <- function(field_type, validation_type) {
   )
 }
 
-dossier_dictionary_cards <- function(conn, dossier_id) {
+dossier_dictionary_cards <- function(conn, dossier_id, redcap_project_id = NULL) {
   target <- as.integer(dossier_id)
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   fields <- latest_metadata_field_snapshots(conn)
   fields <- fields[fields[["dossier_id"]] == target]
+  if (!is.na(target_project_id)) fields <- fields[fields[["redcap_project_id"]] == target_project_id]
   arms <- latest_arm_snapshots(conn)
   arms <- arms[arms[["dossier_id"]] == target]
+  if (!is.na(target_project_id)) arms <- arms[arms[["redcap_project_id"]] == target_project_id]
   events <- latest_event_snapshots(conn)
   events <- events[events[["dossier_id"]] == target]
+  if (!is.na(target_project_id)) events <- events[events[["redcap_project_id"]] == target_project_id]
 
   if (nrow(fields) > 0) {
     fields[, has_validation := !is.na(validation_type) & nzchar(trimws(validation_type))]
@@ -1133,9 +934,11 @@ dossier_dictionary_cards <- function(conn, dossier_id) {
   )
 }
 
-dictionary_prepare_fields <- function(conn, dossier_id) {
+dictionary_prepare_fields <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   fields <- latest_metadata_field_snapshots(conn)
   fields <- fields[fields[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) fields <- fields[fields[["redcap_project_id"]] == target_project_id]
   if (nrow(fields) == 0) return(fields)
 
   optional_cols <- c(
@@ -1153,8 +956,8 @@ dictionary_prepare_fields <- function(conn, dossier_id) {
   fields[]
 }
 
-dossier_data_dictionary <- function(conn, dossier_id) {
-  fields <- dictionary_prepare_fields(conn, dossier_id)
+dossier_data_dictionary <- function(conn, dossier_id, redcap_project_id = NULL) {
+  fields <- dictionary_prepare_fields(conn, dossier_id, redcap_project_id)
   if (nrow(fields) == 0) return(fields)
 
   fields[, nature_html := paste0(
@@ -1182,8 +985,8 @@ dossier_data_dictionary <- function(conn, dossier_id) {
   )]
 }
 
-dossier_data_dictionary_export <- function(conn, dossier_id) {
-  fields <- dictionary_prepare_fields(conn, dossier_id)
+dossier_data_dictionary_export <- function(conn, dossier_id, redcap_project_id = NULL) {
+  fields <- dictionary_prepare_fields(conn, dossier_id, redcap_project_id)
   if (nrow(fields) == 0) return(fields)
 
   fields[, label_clean := dictionary_plain_text(field_label, keep_breaks = FALSE)]
@@ -1225,7 +1028,7 @@ dossier_data_dictionary_export <- function(conn, dossier_id) {
   )]
 }
 
-dossier_choice_mapping_export <- function(conn, dossier_id) {
+dossier_choice_mapping_export <- function(conn, dossier_id, redcap_project_id = NULL) {
   empty <- data.table::data.table(
     pid = character(),
     formulaire = character(),
@@ -1237,7 +1040,7 @@ dossier_choice_mapping_export <- function(conn, dossier_id) {
     code = character(),
     libelle = character()
   )
-  fields <- dictionary_prepare_fields(conn, dossier_id)
+  fields <- dictionary_prepare_fields(conn, dossier_id, redcap_project_id)
   if (nrow(fields) == 0) return(empty)
 
   rows <- lapply(seq_len(nrow(fields)), function(i) {
@@ -1262,42 +1065,220 @@ dossier_choice_mapping_export <- function(conn, dossier_id) {
   out[order(pid, formulaire, variable, code)]
 }
 
-write_dictionary_export_zip <- function(conn, dossier_id, file) {
-  tmpdir <- tempfile("redcap_dictionary_export_")
-  dir.create(tmpdir, recursive = TRUE, showWarnings = FALSE)
-  on.exit(unlink(tmpdir, recursive = TRUE, force = TRUE), add = TRUE)
+export_pack_version <- function() {
+  desc <- tryCatch(utils::read.dcf("DESCRIPTION"), error = function(e) NULL)
+  if (is.null(desc) || !"Version" %in% colnames(desc)) return(NA_character_)
+  as.character(desc[1, "Version"])
+}
 
-  dictionary_file <- file.path(tmpdir, "dictionnaire.csv")
-  mapping_file <- file.path(tmpdir, "mapping_choix.csv")
+export_pack_array <- function(x) {
+  RedcapPack::redcap_pack_array(x)
+}
 
-  utils::write.csv(
-    dossier_data_dictionary_export(conn, dossier_id),
-    dictionary_file,
-    row.names = FALSE,
-    na = "",
-    fileEncoding = "UTF-8"
+export_pack_file_entry <- function(file, name, row_count = NULL, column_count = NULL) {
+  RedcapPack::redcap_pack_file_entry(file, name, row_count, column_count)
+}
+
+export_pack_row_value <- function(row, column, default = NA_character_) {
+  if (is.null(row) || nrow(row) == 0 || !column %in% names(row)) return(default)
+  row[[column]][[1]] %||% default
+}
+
+export_pack_snapshot_summary <- function(conn, redcap_project_id) {
+  tables <- c(
+    project_info = "project_info_snapshots",
+    metadata = "metadata_field_snapshots",
+    arms = "arm_snapshots",
+    events = "event_snapshots",
+    forms = "form_snapshots",
+    records = "record_metric_snapshots",
+    quality = "data_quality_snapshots",
+    users = "user_snapshots",
+    logs = "log_activity_snapshots",
+    api_capabilities = "api_capability_snapshots"
   )
-  utils::write.csv(
-    dossier_choice_mapping_export(conn, dossier_id),
-    mapping_file,
-    row.names = FALSE,
-    na = "",
-    fileEncoding = "UTF-8"
-  )
+  stats::setNames(lapply(tables, function(table) {
+    local_registry_snapshot_summary(conn, table, redcap_project_id)
+  }), names(tables))
+}
 
-  old_wd <- getwd()
-  on.exit(setwd(old_wd), add = TRUE)
-  setwd(tmpdir)
-  if (file.exists(file)) unlink(file, force = TRUE)
-  utils::zip(zipfile = file, files = c("dictionnaire.csv", "mapping_choix.csv"))
-  if (!file.exists(file)) stop("La création de l'export ZIP a échoué.", call. = FALSE)
-  invisible(file)
+export_pack_excluded_fields_array <- function(excluded_fields) {
+  excluded_fields <- data.table::as.data.table(excluded_fields %||% data.table::data.table())
+  if (nrow(excluded_fields) == 0 || !all(c("variable", "reason") %in% names(excluded_fields))) {
+    return(list())
+  }
+  lapply(seq_len(nrow(excluded_fields)), function(i) {
+    list(
+      variable = as.character(excluded_fields$variable[[i]]),
+      reason = as.character(excluded_fields$reason[[i]])
+    )
+  })
+}
+
+export_pack_records_manifest <- function(conn, redcap_project_id, records, dictionary,
+                                         arms, dags, requested_events, exported_events,
+                                         forms, fields, filter_logic,
+                                         files, record_files = list(),
+                                         default_excluded_fields = NULL) {
+  project <- DBI::dbGetQuery(
+    conn,
+    "SELECT p.id, p.dossier_id, p.pid, p.project_role, p.is_inclusion_source,
+            p.phase, p.last_sync_at, d.title AS dossier
+     FROM redcap_projects p
+     JOIN dossiers d ON d.id = p.dossier_id
+     WHERE p.id = ?",
+    params = list(as.integer(redcap_project_id))
+  )
+  if (nrow(project) != 1) stop("Projet REDCap introuvable.", call. = FALSE)
+
+  project_info <- latest_project_info_snapshots(conn)
+  project_info <- project_info[project_info[["redcap_project_id"]] == as.integer(redcap_project_id)]
+  project_info_row <- if (nrow(project_info) > 0) project_info[1] else data.table::data.table()
+
+  list(
+    schema_version = RedcapPack::redcap_pack_schema_version(),
+    export_type = "records",
+    generated_at = now_iso(),
+    generated_by = list(
+      application = "Dashboard local de pilotage REDCap",
+      package = "RedcapDashboard",
+      version = export_pack_version()
+    ),
+    dossier = list(
+      id = as.integer(project$dossier_id[[1]]),
+      title = project$dossier[[1]]
+    ),
+    redcap_project = list(
+      local_id = as.integer(project$id[[1]]),
+      pid = as.character(project$pid[[1]]),
+      role = project$project_role[[1]],
+      phase = project$phase[[1]],
+      is_inclusion_source = as.logical(project$is_inclusion_source[[1]]),
+      last_sync_at = project$last_sync_at[[1]] %||% NA_character_,
+      redcap_title = export_pack_row_value(project_info_row, "project_title"),
+      redcap_status = export_pack_row_value(project_info_row, "project_status"),
+      redcap_version = export_pack_row_value(project_info_row, "redcap_version")
+    ),
+    parameters = list(
+      arms_requested = export_pack_array(arms),
+      dags = export_pack_array(dags),
+      events_requested = export_pack_array(requested_events),
+      events_exported = export_pack_array(exported_events),
+      forms = export_pack_array(forms),
+      fields = export_pack_array(fields),
+      default_excluded_fields = export_pack_excluded_fields_array(default_excluded_fields),
+      filter_logic = filter_logic %||% NA_character_
+    ),
+    counts = list(
+      records_rows = as.integer(nrow(records)),
+      records_columns = as.integer(ncol(records)),
+      records_files = as.integer(length(record_files)),
+      records_by_form = lapply(record_files, function(file) {
+        list(
+          form = file$form,
+          path = file$path,
+          rows = as.integer(file$rows),
+          columns = as.integer(file$columns)
+        )
+      }),
+      dictionary_rows = as.integer(nrow(dictionary$dictionary)),
+      mapping_rows = as.integer(nrow(dictionary$mapping))
+    ),
+    snapshots = export_pack_snapshot_summary(conn, redcap_project_id),
+    privacy = list(
+      redcap_tokens_included = FALSE,
+      raw_records_persisted_locally = FALSE
+    ),
+    files = files
+  )
+}
+
+export_pack_dictionary_manifest <- function(conn, dossier_id, dictionary, mapping, files,
+                                            redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
+  dossier <- DBI::dbGetQuery(conn, "SELECT id, title FROM dossiers WHERE id = ?", params = list(as.integer(dossier_id)))
+  if (nrow(dossier) != 1) stop("Dossier introuvable.", call. = FALSE)
+  project_sql <- "SELECT id, pid, project_role, is_inclusion_source, phase, last_sync_at
+                  FROM redcap_projects WHERE dossier_id = ?"
+  project_params <- list(as.integer(dossier_id))
+  if (!is.na(target_project_id)) {
+    project_sql <- paste(project_sql, "AND id = ?")
+    project_params <- c(project_params, list(target_project_id))
+  }
+  project_sql <- paste(project_sql, "ORDER BY pid")
+  projects <- data.table::as.data.table(DBI::dbGetQuery(
+    conn,
+    project_sql,
+    params = project_params
+  ))
+
+  list(
+    schema_version = RedcapPack::redcap_pack_schema_version(),
+    export_type = "dictionary",
+    generated_at = now_iso(),
+    generated_by = list(
+      application = "Dashboard local de pilotage REDCap",
+      package = "RedcapDashboard",
+      version = export_pack_version()
+    ),
+    dossier = list(
+      id = as.integer(dossier$id[[1]]),
+      title = dossier$title[[1]]
+    ),
+    redcap_projects = lapply(seq_len(nrow(projects)), function(i) {
+      list(
+        local_id = as.integer(projects$id[[i]]),
+        pid = as.character(projects$pid[[i]]),
+        role = projects$project_role[[i]],
+        phase = projects$phase[[i]],
+        is_inclusion_source = as.logical(projects$is_inclusion_source[[i]]),
+        last_sync_at = projects$last_sync_at[[i]] %||% NA_character_
+      )
+    }),
+    counts = list(
+      dictionary_rows = as.integer(nrow(dictionary)),
+      mapping_rows = as.integer(nrow(mapping)),
+      redcap_projects = as.integer(nrow(projects))
+    ),
+    privacy = list(
+      redcap_tokens_included = FALSE,
+      raw_records_included = FALSE
+    ),
+    files = files
+  )
+}
+
+write_dictionary_export_zip <- function(conn, dossier_id, file, redcap_project_id = NULL) {
+  dictionary <- dossier_data_dictionary_export(conn, dossier_id, redcap_project_id)
+  mapping <- dossier_choice_mapping_export(conn, dossier_id, redcap_project_id)
+
+  RedcapPack::write_export_pack(
+    file = file,
+    manifest = export_pack_dictionary_manifest(conn, dossier_id, dictionary, mapping, list(), redcap_project_id),
+    dictionary = dictionary,
+    choice_mapping = mapping,
+    records = list()
+  )
 }
 
 record_export_filter_values <- function(x) {
   if (is.null(x) || length(x) == 0) return(character())
   values <- unique(trimws(as.character(x)))
   values[!is.na(values) & nzchar(values)]
+}
+
+record_export_filter_escape <- function(x) {
+  RedcapPack::redcap_logic_escape_value(x)
+}
+
+record_export_filter_field_ref <- function(variable, choice_code = NULL) {
+  RedcapPack::redcap_logic_field_ref(variable, choice_code)
+}
+
+record_export_filter_clause <- function(variable, operator, value = NULL,
+                                        choice_code = NULL,
+                                        quote_value = TRUE) {
+  RedcapPack::redcap_logic_clause(variable, operator, value, choice_code, quote_value)
 }
 
 record_export_project_row <- function(conn, redcap_project_id) {
@@ -1343,92 +1324,348 @@ record_export_events_from_filters <- function(conn, redcap_project_id, arms = NU
   events
 }
 
-record_export_dictionary_subset <- function(conn, redcap_project_id, forms = NULL) {
+record_export_dictionary_subset <- function(conn, redcap_project_id, forms = NULL, fields = NULL) {
   project <- record_export_project_row(conn, redcap_project_id)
   forms <- record_export_filter_values(forms)
+  fields <- record_export_filter_values(fields)
 
-  dictionary <- dossier_data_dictionary_export(conn, project$dossier_id[[1]])
-  if (nrow(dictionary) > 0 && all(c("pid", "formulaire") %in% names(dictionary))) {
-    dictionary <- dictionary[pid == project$pid[[1]]]
+  dictionary <- dossier_data_dictionary_export(conn, project$dossier_id[[1]], redcap_project_id)
+  if (nrow(dictionary) > 0 && all(c("formulaire", "variable") %in% names(dictionary))) {
     if (length(forms) > 0) dictionary <- dictionary[formulaire %in% forms]
+    if (length(fields) > 0) dictionary <- dictionary[variable %in% fields]
   }
 
-  mapping <- dossier_choice_mapping_export(conn, project$dossier_id[[1]])
-  if (nrow(mapping) > 0 && all(c("pid", "formulaire") %in% names(mapping))) {
-    mapping <- mapping[pid == project$pid[[1]]]
+  mapping <- dossier_choice_mapping_export(conn, project$dossier_id[[1]], redcap_project_id)
+  if (nrow(mapping) > 0 && all(c("formulaire", "variable") %in% names(mapping))) {
     if (length(forms) > 0) mapping <- mapping[formulaire %in% forms]
+    if (length(fields) > 0) mapping <- mapping[variable %in% fields]
   }
 
   list(dictionary = dictionary, mapping = mapping)
 }
 
+record_export_file_slug <- function(x, fallback = "formulaire") {
+  x <- tolower(trimws(as.character(x %||% "")))
+  x <- iconv(x, from = "", to = "ASCII//TRANSLIT")
+  x <- gsub("[^a-z0-9]+", "_", x)
+  x <- gsub("(^_+|_+$)", "", x)
+  if (!nzchar(x)) fallback else x
+}
+
+record_export_metadata_columns <- function(records) {
+  if (is.null(records) || ncol(records) == 0) return(character())
+  names_records <- names(records)
+  record_id_column <- names_records[[1]]
+  redcap_columns <- grep("^redcap_", names_records, value = TRUE)
+  unique(c(record_id_column, redcap_columns))
+}
+
+record_export_form_names <- function(conn, redcap_project_id, requested_forms, dictionary, records) {
+  requested_forms <- record_export_filter_values(requested_forms)
+  if (length(requested_forms) > 0) return(requested_forms)
+
+  if (nrow(dictionary$dictionary) > 0 && "formulaire" %in% names(dictionary$dictionary)) {
+    forms <- unique(trimws(as.character(dictionary$dictionary$formulaire)))
+    forms <- forms[!is.na(forms) & nzchar(forms)]
+    if (length(forms) > 0) return(forms)
+  }
+
+  form_snapshots <- latest_form_snapshots(conn)
+  form_snapshots <- form_snapshots[as.integer(form_snapshots[["redcap_project_id"]]) == as.integer(redcap_project_id)]
+  if (nrow(form_snapshots) > 0 && "form_name" %in% names(form_snapshots)) {
+    forms <- unique(trimws(as.character(form_snapshots$form_name)))
+    forms <- forms[!is.na(forms) & nzchar(forms)]
+    if (length(forms) > 0) return(forms)
+  }
+
+  complete_columns <- grep("_complete$", names(records), value = TRUE)
+  forms <- sub("_complete$", "", complete_columns)
+  if ("redcap_repeat_instrument" %in% names(records)) {
+    repeat_forms <- unique(trimws(as.character(records$redcap_repeat_instrument)))
+    repeat_forms <- repeat_forms[!is.na(repeat_forms) & nzchar(repeat_forms)]
+    forms <- unique(c(forms, repeat_forms))
+  }
+  forms[!is.na(forms) & nzchar(forms)]
+}
+
+record_export_default_excluded_fields <- function(dictionary, fields = NULL) {
+  empty <- data.table::data.table(variable = character(), reason = character())
+  dictionary <- data.table::as.data.table(dictionary %||% data.table::data.table())
+  if (nrow(dictionary) == 0 || !"variable" %in% names(dictionary)) return(empty)
+  # Une sélection explicite de champs prime sur l'exclusion par défaut.
+  if (length(record_export_filter_values(fields)) > 0) return(empty)
+  descriptive <- if ("type_redcap" %in% names(dictionary)) {
+    !is.na(dictionary$type_redcap) & tolower(as.character(dictionary$type_redcap)) %in% "descriptive"
+  } else {
+    rep(FALSE, nrow(dictionary))
+  }
+  identifier <- if ("identifiant" %in% names(dictionary)) {
+    vapply(dictionary$identifiant, dictionary_truthy, logical(1))
+  } else {
+    rep(FALSE, nrow(dictionary))
+  }
+  variables <- as.character(dictionary$variable)
+  out <- data.table::rbindlist(list(
+    data.table::data.table(variable = variables[identifier], reason = "nominative"),
+    data.table::data.table(variable = variables[descriptive & !identifier], reason = "descriptive")
+  ))
+  if (nrow(out) == 0) return(empty)
+  out <- out[!is.na(variable) & nzchar(trimws(variable))]
+  out[!duplicated(variable)]
+}
+
+record_export_match_field_columns <- function(form_fields, record_names) {
+  if (length(form_fields) == 0 || length(record_names) == 0) return(character())
+  matched <- lapply(form_fields, function(field) {
+    direct <- record_names[record_names == field]
+    # Les variables checkbox REDCap sont exportées en colonnes `variable___code`.
+    checkbox <- record_names[startsWith(record_names, paste0(field, "___"))]
+    c(direct, checkbox)
+  })
+  unique(unlist(matched, use.names = FALSE))
+}
+
+record_export_form_columns <- function(records, dictionary, form) {
+  if (is.null(records) || ncol(records) == 0) return(character())
+  metadata_columns <- record_export_metadata_columns(records)
+  form_fields <- character()
+  if (nrow(dictionary$dictionary) > 0 && all(c("formulaire", "variable") %in% names(dictionary$dictionary))) {
+    form_rows <- dictionary$dictionary[as.character(formulaire) == as.character(form)]
+    form_fields <- unique(trimws(as.character(form_rows$variable)))
+    form_fields <- form_fields[!is.na(form_fields) & nzchar(form_fields)]
+  }
+  completion_column <- paste0(form, "_complete")
+  unique(c(
+    metadata_columns,
+    record_export_match_field_columns(form_fields, names(records)),
+    intersect(completion_column, names(records))
+  ))
+}
+
+record_export_has_values <- function(records, columns) {
+  if (is.null(records) || nrow(records) == 0) return(logical())
+  columns <- intersect(columns, names(records))
+  if (length(columns) == 0) return(rep(FALSE, nrow(records)))
+  values <- records[, columns, with = FALSE]
+  Reduce(
+    `|`,
+    lapply(values, function(x) {
+      text <- trimws(as.character(x))
+      !is.na(text) & nzchar(text)
+    }),
+    init = rep(FALSE, nrow(records))
+  )
+}
+
+record_export_rows_for_form <- function(records, form, form_columns) {
+  if (is.null(records) || nrow(records) == 0) return(rep(FALSE, 0))
+  metadata_columns <- record_export_metadata_columns(records)
+  value_columns <- setdiff(form_columns, metadata_columns)
+  has_values <- record_export_has_values(records, value_columns)
+  if (length(value_columns) == 0) has_values <- rep(TRUE, nrow(records))
+
+  if (!"redcap_repeat_instrument" %in% names(records)) return(has_values)
+
+  repeat_value <- trimws(as.character(records$redcap_repeat_instrument))
+  repeat_value[is.na(repeat_value)] <- ""
+  is_repeat_form <- repeat_value == as.character(form)
+  is_non_repeat_row <- !nzchar(repeat_value)
+  is_repeat_form | (is_non_repeat_row & has_values)
+}
+
+record_export_write_form_files <- function(tmpdir, conn, redcap_project_id, records, dictionary, forms) {
+  records_dir <- file.path(tmpdir, "enregistrements")
+  dir.create(records_dir, recursive = TRUE, showWarnings = FALSE)
+  form_names <- record_export_form_names(conn, redcap_project_id, forms, dictionary, records)
+  if (length(form_names) == 0) form_names <- "non_classes"
+
+  used_paths <- character()
+  lapply(form_names, function(form) {
+    columns <- record_export_form_columns(records, dictionary, form)
+    if (length(columns) == 0 && ncol(records) > 0) columns <- names(records)
+    row_mask <- record_export_rows_for_form(records, form, columns)
+    form_records <- records[row_mask, columns, with = FALSE]
+
+    base_slug <- record_export_file_slug(form)
+    slug <- base_slug
+    suffix <- 2L
+    relative_path <- file.path("enregistrements", paste0(slug, ".csv"))
+    while (relative_path %in% used_paths) {
+      slug <- paste0(base_slug, "_", suffix)
+      suffix <- suffix + 1L
+      relative_path <- file.path("enregistrements", paste0(slug, ".csv"))
+    }
+    used_paths <<- c(used_paths, relative_path)
+    absolute_path <- file.path(tmpdir, relative_path)
+
+    utils::write.csv(
+      form_records,
+      absolute_path,
+      row.names = FALSE,
+      na = "",
+      fileEncoding = "UTF-8"
+    )
+    list(
+      form = as.character(form),
+      path = relative_path,
+      file = absolute_path,
+      rows = nrow(form_records),
+      columns = ncol(form_records)
+    )
+  })
+}
+
+record_export_records_by_form <- function(conn, redcap_project_id, records, dictionary, forms) {
+  form_names <- record_export_form_names(conn, redcap_project_id, forms, dictionary, records)
+  if (length(form_names) == 0) form_names <- "non_classes"
+
+  out <- lapply(form_names, function(form) {
+    columns <- record_export_form_columns(records, dictionary, form)
+    if (length(columns) == 0 && ncol(records) > 0) columns <- names(records)
+    row_mask <- record_export_rows_for_form(records, form, columns)
+    records[row_mask, columns, with = FALSE]
+  })
+  names(out) <- as.character(form_names)
+  out
+}
+
+record_export_patient_ids_from_filter <- function(client, filter_logic, events = NULL,
+                                                  dags = NULL, id_field = "record_id") {
+  filter_logic <- trimws(as.character(filter_logic %||% ""))
+  if (!nzchar(filter_logic)) {
+    return(NULL)
+  }
+
+  result <- redcap_client_export_records(
+    client,
+    fields = id_field,
+    events = if (length(events) == 0) NULL else events,
+    dags = if (length(dags) == 0) NULL else dags,
+    filter_logic = filter_logic
+  )
+  if (!isTRUE(result$ok)) {
+    stop("Résolution des record_id filtrés échouée: ", result$error %||% "réponse API invalide", call. = FALSE)
+  }
+
+  rows <- data.table::as.data.table(result$data %||% data.table::data.table())
+  if (nrow(rows) == 0) {
+    return(character())
+  }
+  id_column <- if (id_field %in% names(rows)) id_field else names(rows)[[1]]
+  ids <- unique(trimws(as.character(rows[[id_column]])))
+  ids[!is.na(ids) & nzchar(ids)]
+}
+
+record_export_empty_records <- function(id_field = "record_id") {
+  out <- data.table::data.table(.id = character())
+  data.table::setnames(out, ".id", id_field)
+  out
+}
+
 write_records_export_zip <- function(conn, redcap_project_id, file, arms = NULL,
+                                     dags = NULL,
                                      events = NULL, forms = NULL,
+                                     fields = NULL,
                                      filter_logic = NULL,
                                      service = "redcap-dashboard",
                                      token_provider = get_redcap_token,
                                      transport = NULL) {
   forms <- record_export_filter_values(forms)
-  export_events <- record_export_events_from_filters(conn, redcap_project_id, arms, events)
+  fields <- record_export_filter_values(fields)
+  dags <- record_export_filter_values(dags)
+  requested_events <- record_export_filter_values(events)
+  export_events <- record_export_events_from_filters(conn, redcap_project_id, arms, requested_events)
   filter_logic <- trimws(as.character(filter_logic %||% ""))
   if (!nzchar(filter_logic)) filter_logic <- NULL
 
   credentials <- redcap_project_credentials(conn, redcap_project_id, service, token_provider)
-  result <- redcap_export_records(
-    credentials$endpoint,
-    credentials$token,
-    forms = if (length(forms) == 0) NULL else forms,
-    events = if (length(export_events) == 0) NULL else export_events,
-    filter_logic = filter_logic,
-    transport = transport
-  )
-  if (!isTRUE(result$ok)) {
-    stop("Export des enregistrements échoué: ", result$error %||% "réponse API invalide", call. = FALSE)
+  client <- redcap_client(credentials$endpoint, credentials$token, transport)
+  patient_filter_ids <- NULL
+  if (!is.null(filter_logic) && length(requested_events) == 0) {
+    patient_filter_ids <- record_export_patient_ids_from_filter(
+      client,
+      filter_logic,
+      events = export_events,
+      dags = dags
+    )
   }
 
-  tmpdir <- tempfile("redcap_records_export_")
-  dir.create(tmpdir, recursive = TRUE, showWarnings = FALSE)
-  on.exit(unlink(tmpdir, recursive = TRUE, force = TRUE), add = TRUE)
+  if (!is.null(patient_filter_ids) && length(patient_filter_ids) == 0) {
+    result <- list(ok = TRUE, data = record_export_empty_records())
+  } else {
+    result <- redcap_client_export_records(
+      client,
+      records = patient_filter_ids,
+      fields = if (length(fields) == 0) NULL else fields,
+      forms = if (length(forms) == 0) NULL else forms,
+      events = if (length(export_events) == 0) NULL else export_events,
+      dags = if (length(dags) == 0) NULL else dags,
+      filter_logic = if (is.null(patient_filter_ids)) filter_logic else NULL
+    )
+    if (!isTRUE(result$ok)) {
+      stop("Export des enregistrements échoué: ", result$error %||% "réponse API invalide", call. = FALSE)
+    }
+  }
 
-  records_file <- file.path(tmpdir, "enregistrements.csv")
-  dictionary_file <- file.path(tmpdir, "dictionnaire.csv")
-  mapping_file <- file.path(tmpdir, "mapping_choix.csv")
-  dictionary <- record_export_dictionary_subset(conn, redcap_project_id, forms)
+  dictionary <- record_export_dictionary_subset(conn, redcap_project_id, forms, fields)
+  records <- data.table::as.data.table(result$data %||% data.table::data.table())
+  if (length(dags) > 0) {
+    if (nrow(records) > 0 && !"redcap_data_access_group" %in% names(records)) {
+      stop("Filtre DAG demandé mais la colonne redcap_data_access_group est absente de l'export REDCap.", call. = FALSE)
+    }
+    if ("redcap_data_access_group" %in% names(records)) {
+      records <- records[as.character(redcap_data_access_group) %in% dags]
+    }
+  }
 
-  utils::write.csv(
-    data.table::as.data.table(result$data %||% data.table::data.table()),
-    records_file,
-    row.names = FALSE,
-    na = "",
-    fileEncoding = "UTF-8"
-  )
-  utils::write.csv(
-    dictionary$dictionary,
-    dictionary_file,
-    row.names = FALSE,
-    na = "",
-    fileEncoding = "UTF-8"
-  )
-  utils::write.csv(
-    dictionary$mapping,
-    mapping_file,
-    row.names = FALSE,
-    na = "",
-    fileEncoding = "UTF-8"
-  )
+  # Sans sélection explicite de champs, on retire par défaut les variables
+  # descriptives et celles flaguées comme nominatives (identifiant REDCap).
+  excluded_fields <- record_export_default_excluded_fields(dictionary$dictionary, fields)
+  excluded_variables <- excluded_fields$variable
+  if (length(excluded_variables) > 0) {
+    excluded_columns <- setdiff(
+      record_export_match_field_columns(excluded_variables, names(records)),
+      record_export_metadata_columns(records)
+    )
+    if (length(excluded_columns) > 0) {
+      records <- records[, setdiff(names(records), excluded_columns), with = FALSE]
+    }
+    dictionary$dictionary <- dictionary$dictionary[!as.character(variable) %in% excluded_variables]
+    if (nrow(dictionary$mapping) > 0 && "variable" %in% names(dictionary$mapping)) {
+      dictionary$mapping <- dictionary$mapping[!as.character(variable) %in% excluded_variables]
+    }
+  }
 
-  old_wd <- getwd()
-  on.exit(setwd(old_wd), add = TRUE)
-  setwd(tmpdir)
-  if (file.exists(file)) unlink(file, force = TRUE)
-  utils::zip(zipfile = file, files = c("enregistrements.csv", "dictionnaire.csv", "mapping_choix.csv"))
-  if (!file.exists(file)) stop("La création de l'export ZIP a échoué.", call. = FALSE)
-  invisible(file)
+  records_by_form <- record_export_records_by_form(conn, redcap_project_id, records, dictionary, forms)
+  RedcapPack::write_export_pack(
+    file = file,
+    manifest = export_pack_records_manifest(
+      conn,
+      redcap_project_id,
+      records,
+      dictionary,
+      arms,
+      dags,
+      requested_events,
+      export_events,
+      forms,
+      fields,
+      filter_logic,
+      list(),
+      list(),
+      excluded_fields
+    ),
+    dictionary = dictionary$dictionary,
+    choice_mapping = dictionary$mapping,
+    records = records_by_form
+  )
 }
 
-dossier_event_dictionary <- function(conn, dossier_id) {
+dossier_event_dictionary <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   events <- latest_event_snapshots(conn)
   events <- events[events[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) events <- events[events[["redcap_project_id"]] == target_project_id]
   if (nrow(events) == 0) return(events)
   events[, arm_display := arm_name]
   events[is.na(arm_display) | !nzchar(arm_display), arm_display := as.character(arm_num)]
@@ -1443,32 +1680,17 @@ dossier_event_dictionary <- function(conn, dossier_id) {
   )]
 }
 
-dossier_arm_dictionary <- function(conn, dossier_id) {
+dossier_arm_dictionary <- function(conn, dossier_id, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   arms <- latest_arm_snapshots(conn)
   arms <- arms[arms[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) arms <- arms[arms[["redcap_project_id"]] == target_project_id]
   if (nrow(arms) == 0) return(arms)
   arms[order(pid, arm_num), .(
     PID = pid,
     `Bras n` = arm_num,
     Bras = arm_name
   )]
-}
-
-latest_role_snapshots <- function(conn) {
-  data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT s.*, p.dossier_id, p.pid
-     FROM role_snapshots s
-     JOIN redcap_projects p ON p.id = s.redcap_project_id
-     JOIN (
-       SELECT redcap_project_id, unique_role_name, MAX(snapshot_date || printf('%010d', id)) AS marker
-       FROM role_snapshots
-       GROUP BY redcap_project_id, unique_role_name
-     ) latest
-       ON latest.redcap_project_id = s.redcap_project_id
-      AND latest.unique_role_name = s.unique_role_name
-      AND latest.marker = s.snapshot_date || printf('%010d', s.id)"
-  ))
 }
 
 metric_empty <- function() {
@@ -1482,19 +1704,11 @@ metric_empty <- function() {
 }
 
 signal_empty <- function() {
-  data.table::data.table(
-    categorie = character(),
-    dossier_id = integer(),
-    dossier = character(),
-    pid = character(),
-    signal = character(),
-    detail = character(),
-    severite = character()
-  )
+  pilotage_signal_empty()[, .(categorie, dossier_id, dossier, pid, signal, detail, severite)]
 }
 
 severity_rank <- function(x) {
-  match(x, c("haute", "moyenne", "basse"))
+  pilotage_severity_rank(x)
 }
 
 metadata_project_profile <- function(conn) {
@@ -1660,396 +1874,33 @@ structure_change_signals <- function(conn) {
 operational_signals <- function(conn, reference_date = Sys.Date(),
                                 sync_stale_days = 7, inactivity_days = 30,
                                 export_threshold = 10) {
-  reference_date <- as.Date(reference_date)
-  actions <- signal_empty()
-  add <- function(data) {
-    if (!is.null(data) && nrow(data) > 0) {
-      actions <<- rbind(actions, data, fill = TRUE)
-    }
-  }
-
-  overdue <- data.table::as.data.table(DBI::dbGetQuery(
+  pilotage_operational_signals(
     conn,
-    "SELECT d.id AS dossier_id, d.title AS dossier, t.title, t.due_date, t.status
-     FROM roadmap_tasks t
-     JOIN dossiers d ON d.id = t.dossier_id
-     WHERE t.status IN ('a_faire', 'en_cours', 'en_attente', 'bloque')
-       AND t.due_date IS NOT NULL
-       AND t.due_date <= ?",
-    params = list(as.character(reference_date))
-  ))
-  add(overdue[, .(
-    categorie = "Pilotage",
-    dossier_id,
-    dossier,
-    pid = NA_character_,
-    signal = "Tâche roadmap due ou dépassée",
-    detail = paste0(title, " | échéance ", due_date),
-    severite = data.table::fifelse(status == "bloque", "haute", "moyenne")
-  )])
-
-  blocked <- data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT id AS dossier_id, title AS dossier
-     FROM dossiers
-     WHERE pilotage_status = 'bloque'"
-  ))
-  add(blocked[, .(
-    categorie = "Pilotage",
-    dossier_id,
-    dossier,
-    pid = NA_character_,
-    signal = "Dossier bloqué",
-    detail = "État de pilotage bloqué",
-    severite = "haute"
-  )])
-
-  cadrage <- data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT id AS dossier_id, title AS dossier, personal_data, consent_level,
-            risk_level, mr_cnil, requires_cpp, requires_ansm
-     FROM dossiers"
-  ))
-  cadrage <- cadrage[
-    risk_level == "a_qualifier" |
-      mr_cnil == "a_qualifier" |
-      (personal_data == 1 & consent_level == "a_preciser")
-  ]
-  add(cadrage[, .(
-    categorie = "Conformité",
-    dossier_id,
-    dossier,
-    pid = NA_character_,
-    signal = "Cadrage réglementaire incomplet",
-    detail = paste0("Risque: ", risk_level, " | MR-CNIL: ", mr_cnil, " | Consentement: ", consent_level),
-    severite = data.table::fifelse(requires_cpp == 1 | requires_ansm == 1, "haute", "moyenne")
-  )])
-
-  pid_source <- data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT d.id AS dossier_id, d.title AS dossier,
-            SUM(CASE WHEN p.is_inclusion_source = 1 THEN 1 ELSE 0 END) AS source_count,
-            COUNT(p.id) AS pid_count
-     FROM dossiers d
-     LEFT JOIN redcap_projects p ON p.dossier_id = d.id
-     GROUP BY d.id, d.title"
-  ))
-  pid_source <- pid_source[pid_count == 0 | source_count == 0]
-  add(pid_source[, .(
-    categorie = "Inclusions",
-    dossier_id,
-    dossier,
-    pid = NA_character_,
-    signal = "PID source manquant",
-    detail = data.table::fifelse(pid_count == 0, "Aucun PID rattaché", "Aucun PID source défini"),
-    severite = "moyenne"
-  )])
-
-  projects <- data.table::as.data.table(DBI::dbGetQuery(
-    conn,
-    "SELECT p.id AS redcap_project_id, p.dossier_id, d.title AS dossier,
-            p.pid, p.phase, p.last_sync_at
-     FROM redcap_projects p
-     JOIN dossiers d ON d.id = p.dossier_id"
-  ))
-  if (nrow(projects) > 0) {
-    projects[, last_sync_date := suppressWarnings(as.Date(substr(last_sync_at, 1, 10)))]
-    stale <- projects[is.na(last_sync_date) | last_sync_date < reference_date - sync_stale_days]
-    add(stale[, .(
-      categorie = "Synchronisation",
-      dossier_id,
-      dossier,
-      pid,
-      signal = data.table::fifelse(is.na(last_sync_date), "PID non synchronisé", "Synchronisation trop ancienne"),
-      detail = data.table::fifelse(
-        is.na(last_sync_date),
-        "Aucune synchronisation connue",
-        paste0("Dernière synchro: ", last_sync_date)
-      ),
-      severite = data.table::fifelse(is.na(last_sync_date), "haute", "moyenne")
-    )])
-  }
-
-  caps <- latest_api_capability_snapshots(conn)
-  if (nrow(caps) > 0) {
-    bad_caps <- caps[status != "ok"]
-    add(bad_caps[, .(
-      categorie = "Synchronisation",
-      dossier_id,
-      dossier = NA_character_,
-      pid,
-      signal = paste0("Endpoint API ", status),
-      detail = paste0(endpoint_name, data.table::fifelse(is.na(http_status), "", paste0(" | HTTP ", http_status))),
-      severite = data.table::fifelse(endpoint_name %in% c("metadata", "records", "users", "roles", "logs"), "haute", "moyenne")
-    )])
-  }
-
-  inactive <- inactivity_alerts(conn, reference_date, inactivity_days)
-  if (nrow(inactive) > 0) {
-    add(inactive[, .(
-      categorie = "Inclusions",
-      dossier_id,
-      dossier = title,
-      pid = NA_character_,
-      signal = "Aucune inclusion récente",
-      detail = paste0(days_since_last_inclusion, " jours depuis la dernière inclusion"),
-      severite = "moyenne"
-    )])
-  }
-
-  quality <- latest_quality_snapshots(conn)
-  if (nrow(quality) > 0) {
-    dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT id, title FROM dossiers"))
-    quality <- merge(quality[active_errors > 0 | new_errors > 0], dossiers, by.x = "dossier_id", by.y = "id", all.x = TRUE)
-    add(quality[, .(
-      categorie = "Qualité",
-      dossier_id,
-      dossier = title,
-      pid,
-      signal = "Anomalies qualité actives",
-      detail = paste0(active_errors, " active(s), ", new_errors, " nouvelle(s), ", resolved_errors, " résolue(s)"),
-      severite = data.table::fifelse(active_errors >= 10 | new_errors >= 5, "haute", "moyenne")
-    )])
-  }
-
-  users <- latest_user_snapshots(conn)
-  if (nrow(users) > 0) {
-    dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT id, title FROM dossiers"))
-    users <- merge(users, dossiers, by.x = "dossier_id", by.y = "id", all.x = TRUE)
-    expires_soon <- !is.na(users$expiration) & nzchar(users$expiration) &
-      suppressWarnings(as.Date(users$expiration) >= reference_date) &
-      suppressWarnings(as.Date(users$expiration) <= reference_date + 30)
-
-    add(users[has_sensitive_rights == 1, .(
-      categorie = "Droits",
-      dossier_id,
-      dossier = title,
-      pid,
-      signal = "Droits sensibles",
-      detail = paste0(username, " | export ", data_export),
-      severite = "haute"
-    )])
-    add(users[permission_type %in% c("none", "direct"), .(
-      categorie = "Droits",
-      dossier_id,
-      dossier = title,
-      pid,
-      signal = "Accès sans rôle structuré",
-      detail = paste0(username, " | ", permission_type),
-      severite = "moyenne"
-    )])
-    add(users[!is.na(expiration) & nzchar(expiration) & suppressWarnings(as.Date(expiration) < reference_date), .(
-      categorie = "Droits",
-      dossier_id,
-      dossier = title,
-      pid,
-      signal = "Accès expiré",
-      detail = paste0(username, " | expiration ", expiration),
-      severite = "haute"
-    )])
-    add(users[expires_soon, .(
-      categorie = "Droits",
-      dossier_id,
-      dossier = title,
-      pid,
-      signal = "Accès expirant sous 30 jours",
-      detail = paste0(username, " | expiration ", expiration),
-      severite = "basse"
-    )])
-  }
-
-  logs <- latest_log_activity_snapshots(conn)
-  if (nrow(logs) > 0) {
-    dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT id, title FROM dossiers"))
-    logs <- merge(logs, dossiers, by.x = "dossier_id", by.y = "id", all.x = TRUE)
-    add(logs[total_events == 0, .(
-      categorie = "Activité",
-      dossier_id,
-      dossier = title,
-      pid,
-      signal = "Aucune activité REDCap récente",
-      detail = paste0("Fenêtre: ", days, " jours"),
-      severite = "moyenne"
-    )])
-    add(logs[exports >= export_threshold | record_deletes > 0 | permission_changes > 0, .(
-      categorie = "Audit",
-      dossier_id,
-      dossier = title,
-      pid,
-      signal = "Événement d'audit à revoir",
-      detail = paste0(exports, " export(s), ", record_deletes, " suppression(s), ", permission_changes, " changement(s) de droits"),
-      severite = data.table::fifelse(record_deletes > 0 | permission_changes > 0, "haute", "moyenne")
-    )])
-  }
-
-  add(structure_change_signals(conn))
-
-  if (nrow(actions) == 0) return(actions)
-  actions[is.na(dossier), dossier := ""]
-  actions[order(severity_rank(severite), categorie, dossier, pid)]
+    reference_date = reference_date,
+    sync_stale_days = sync_stale_days,
+    inactivity_days = inactivity_days,
+    export_threshold = export_threshold
+  )
 }
 
 operational_signal_cards <- function(conn, reference_date = Sys.Date()) {
-  signals <- operational_signals(conn, reference_date)
-  counts <- if (nrow(signals) > 0) {
-    signals[, .(
-      total = .N,
-      hautes = sum(severite == "haute", na.rm = TRUE)
-    ), by = categorie]
-  } else {
-    data.table::data.table(categorie = character(), total = integer(), hautes = integer())
-  }
-  pick <- function(category) {
-    row <- counts[categorie == category]
-    if (nrow(row) == 0) list(total = 0L, hautes = 0L) else as.list(row[1, .(total, hautes)])
-  }
-  rows <- list(
-    list(label = "Pilotage", category = "Pilotage", detail = "blocages et tâches dues"),
-    list(label = "Synchronisation", category = "Synchronisation", detail = "PID, endpoints, fraîcheur"),
-    list(label = "Inclusions", category = "Inclusions", detail = "cadence et PID source"),
-    list(label = "Qualité", category = "Qualité", detail = "anomalies actives"),
-    list(label = "Droits", category = "Droits", detail = "accès et privilèges"),
-    list(label = "Audit", category = "Audit", detail = "exports, suppressions, droits"),
-    list(label = "Structure", category = "Structure", detail = "dérive du dictionnaire")
-  )
-  data.frame(
-    label = vapply(rows, `[[`, character(1), "label"),
-    value = vapply(rows, function(row) as.character(pick(row$category)$total), character(1)),
-    detail = vapply(rows, function(row) {
-      c <- pick(row$category)
-      paste0(row$detail, " | ", c$hautes, " haute(s)")
-    }, character(1)),
-    stringsAsFactors = FALSE
-  )
+  pilotage_signal_cards(conn, reference_date = reference_date)
 }
 
 portfolio_indicators <- function(conn, reference_date = Sys.Date()) {
-  reference_date <- as.Date(reference_date)
-  d <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM dossiers"))
-  p <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM redcap_projects"))
-  tasks <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM roadmap_tasks"))
-  docs <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM regulatory_documents"))
-  if (nrow(d) == 0) return(metric_empty())
-
-  open_task <- if (nrow(tasks) == 0) 0L else sum(tasks$status %in% c("a_faire", "en_cours", "en_attente", "bloque"), na.rm = TRUE)
-  due_task <- if (nrow(tasks) == 0) 0L else sum(tasks$status %in% c("a_faire", "en_cours", "en_attente", "bloque") &
-    !is.na(tasks$due_date) & as.Date(tasks$due_date) <= reference_date, na.rm = TRUE)
-  pid_source_missing <- if (nrow(p) == 0) nrow(d) else {
-    by_dossier <- p[, .(source_count = sum(is_inclusion_source == 1, na.rm = TRUE)), by = dossier_id]
-    merged <- merge(d[, .(id)], by_dossier, by.x = "id", by.y = "dossier_id", all.x = TRUE)
-    sum(is.na(merged$source_count) | merged$source_count == 0)
-  }
-  cadrage_incomplete <- sum(
-    d$risk_level == "a_qualifier" |
-      d$mr_cnil == "a_qualifier" |
-      (d$personal_data == 1 & d$consent_level == "a_preciser"),
-    na.rm = TRUE
-  )
-
-  data.table::data.table(
-    axe = c("Portefeuille", "Portefeuille", "Portefeuille", "Portefeuille", "Roadmap", "Roadmap", "Réglementaire", "Cadrage"),
-    indicateur = c(
-      "Dossiers suivis", "Dossiers ouverts", "Dossiers prioritaires", "PID rattachés",
-      "Tâches ouvertes", "Tâches dues ou dépassées", "Documents attendus", "Cadrage incomplet"
-    ),
-    valeur = as.character(c(
-      nrow(d),
-      sum(d$pilotage_status != "cloture", na.rm = TRUE),
-      sum(d$priority %in% c("haute", "urgente"), na.rm = TRUE),
-      nrow(p),
-      open_task,
-      due_task,
-      if (nrow(docs) == 0) 0L else sum(docs$status == "attendu", na.rm = TRUE),
-      cadrage_incomplete
-    )),
-    detail = c(
-      paste(names(table(d$pilotage_status)), as.integer(table(d$pilotage_status)), collapse = " | "),
-      "hors dossiers clôturés",
-      "priorité haute ou urgente",
-      paste0(pid_source_missing, " dossier(s) sans PID source"),
-      "statuts à faire, en cours, en attente ou bloqué",
-      paste0("référence ", reference_date),
-      "documents réglementaires non reçus",
-      "risque, MR-CNIL ou consentement à qualifier"
-    ),
-    severite = c("basse", "basse", "moyenne", "moyenne", "moyenne", "haute", "moyenne", "moyenne")
-  )
+  pilotage_portfolio_indicators(conn, reference_date = reference_date)
 }
 
 dossier_health_scores <- function(conn, reference_date = Sys.Date()) {
-  dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT id AS dossier_id, title AS dossier FROM dossiers"))
-  if (nrow(dossiers) == 0) {
-    return(data.table::data.table())
-  }
-  signals <- operational_signals(conn, reference_date)
-  if (nrow(signals) == 0) {
-    dossiers[, `:=`(hautes = 0L, moyennes = 0L, basses = 0L, signaux = 0L)]
-  } else {
-    counts <- signals[, .(
-      hautes = sum(severite == "haute", na.rm = TRUE),
-      moyennes = sum(severite == "moyenne", na.rm = TRUE),
-      basses = sum(severite == "basse", na.rm = TRUE),
-      signaux = .N
-    ), by = dossier_id]
-    dossiers <- merge(dossiers, counts, by = "dossier_id", all.x = TRUE)
-    for (col in c("hautes", "moyennes", "basses", "signaux")) dossiers[is.na(get(col)), (col) := 0L]
-  }
-  dossiers[, score_sante := pmax(0L, 100L - hautes * 18L - moyennes * 8L - basses * 3L)]
-  dossiers[, score_urgence := hautes * 3L + moyennes * 2L + basses]
-  dossiers[, etat := data.table::fifelse(
-    score_sante >= 80, "Stable",
-    data.table::fifelse(score_sante >= 60, "À surveiller", "Prioritaire")
-  )]
-  dossiers[order(-score_urgence, score_sante, dossier)]
+  pilotage_dossier_health_scores(conn, reference_date = reference_date)
 }
 
 dossier_operational_summary <- function(conn, dossier_id, reference_date = Sys.Date()) {
-  id <- as.integer(dossier_id)
-  scores <- dossier_health_scores(conn, reference_date)
-  score <- scores[dossier_id == id]
-  signals <- operational_signals(conn, reference_date)
-  signals <- signals[dossier_id == id]
-  by_category <- if (nrow(signals) == 0) {
-    data.table::data.table(categorie = character(), total = integer(), hautes = integer())
-  } else {
-    signals[, .(total = .N, hautes = sum(severite == "haute", na.rm = TRUE)), by = categorie]
-  }
-  category_value <- function(category, field = "total") {
-    row <- by_category[categorie == category]
-    if (nrow(row) == 0) 0L else row[[field]][[1]]
-  }
-  data.table::data.table(
-    axe = c("Santé", "Pilotage", "Synchronisation", "Inclusions", "Qualité", "Droits", "Audit", "Structure"),
-    indicateur = c(
-      "Score santé dossier", "Signaux de pilotage", "Signaux de synchronisation",
-      "Signaux d'inclusion", "Signaux qualité", "Signaux droits",
-      "Signaux audit", "Signaux structure"
-    ),
-    valeur = c(
-      if (nrow(score) == 0) "NA" else as.character(score$score_sante[[1]]),
-      as.character(category_value("Pilotage")),
-      as.character(category_value("Synchronisation")),
-      as.character(category_value("Inclusions")),
-      as.character(category_value("Qualité")),
-      as.character(category_value("Droits")),
-      as.character(category_value("Audit")),
-      as.character(category_value("Structure"))
-    ),
-    detail = c(
-      if (nrow(score) == 0) "aucun dossier" else paste0(score$etat[[1]], " | urgence ", score$score_urgence[[1]]),
-      paste0(category_value("Pilotage", "hautes"), " haute(s)"),
-      paste0(category_value("Synchronisation", "hautes"), " haute(s)"),
-      paste0(category_value("Inclusions", "hautes"), " haute(s)"),
-      paste0(category_value("Qualité", "hautes"), " haute(s)"),
-      paste0(category_value("Droits", "hautes"), " haute(s)"),
-      paste0(category_value("Audit", "hautes"), " haute(s)"),
-      paste0(category_value("Structure", "hautes"), " haute(s)")
-    ),
-    severite = c("moyenne", rep("basse", 7))
-  )
+  pilotage_dossier_operational_summary(conn, dossier_id, reference_date = reference_date)
 }
 
-structure_indicators <- function(conn, dossier_id = NULL) {
+structure_indicators <- function(conn, dossier_id = NULL, redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   profile <- metadata_project_profile(conn)
   forms <- latest_form_snapshots(conn)
   drift <- structure_drift_profile(conn)
@@ -2058,6 +1909,11 @@ structure_indicators <- function(conn, dossier_id = NULL) {
     profile <- profile[profile[["dossier_id"]] == target]
     forms <- forms[forms[["dossier_id"]] == target]
     drift <- drift[drift[["dossier_id"]] == target]
+  }
+  if (!is.na(target_project_id)) {
+    profile <- profile[profile[["redcap_project_id"]] == target_project_id]
+    forms <- forms[forms[["redcap_project_id"]] == target_project_id]
+    drift <- drift[drift[["redcap_project_id"]] == target_project_id]
   }
   if (nrow(profile) == 0) return(data.table::data.table())
   form_profile <- if (nrow(forms) > 0) {
@@ -2090,9 +1946,12 @@ structure_indicators <- function(conn, dossier_id = NULL) {
   )]
 }
 
-access_security_summary <- function(conn, dossier_id = NULL, reference_date = Sys.Date()) {
+access_security_summary <- function(conn, dossier_id = NULL, reference_date = Sys.Date(),
+                                    redcap_project_id = NULL) {
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   users <- latest_user_snapshots(conn)
   if (!is.null(dossier_id)) users <- users[users[["dossier_id"]] == as.integer(dossier_id)]
+  if (!is.na(target_project_id)) users <- users[users[["redcap_project_id"]] == target_project_id]
   if (nrow(users) == 0) return(metric_empty())
   reference_date <- as.Date(reference_date)
   exp_date <- suppressWarnings(as.Date(users$expiration))
@@ -2146,12 +2005,14 @@ access_security_summary <- function(conn, dossier_id = NULL, reference_date = Sy
   rows[]
 }
 
-audit_governance_summary <- function(conn, dossier_id = NULL, reference_date = Sys.Date()) {
+audit_governance_summary <- function(conn, dossier_id = NULL, reference_date = Sys.Date(),
+                                     redcap_project_id = NULL) {
   target <- if (is.null(dossier_id)) NULL else as.integer(dossier_id)
+  target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
   logs <- latest_log_activity_snapshots(conn)
   caps <- latest_api_capability_snapshots(conn)
   quality <- latest_quality_snapshots(conn)
-  structure <- structure_indicators(conn, target)
+  structure <- structure_indicators(conn, target, target_project_id)
   users <- latest_user_snapshots(conn)
   dossiers <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM dossiers"))
   tasks <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM roadmap_tasks"))
@@ -2165,6 +2026,13 @@ audit_governance_summary <- function(conn, dossier_id = NULL, reference_date = S
     tasks <- tasks[tasks[["dossier_id"]] == target]
     projects <- projects[projects[["dossier_id"]] == target]
   }
+  if (!is.na(target_project_id)) {
+    logs <- logs[logs[["redcap_project_id"]] == target_project_id]
+    caps <- caps[caps[["redcap_project_id"]] == target_project_id]
+    quality <- quality[quality[["redcap_project_id"]] == target_project_id]
+    users <- users[users[["redcap_project_id"]] == target_project_id]
+    projects <- projects[projects[["id"]] == target_project_id]
+  }
   open_validation <- if (nrow(tasks) == 0) 0L else sum(
     tasks$status %in% c("a_faire", "en_cours", "en_attente", "bloque") &
       grepl("qualité|validation|réglementaire|minimisation|CPP|ANSM|DPO", tasks$title, ignore.case = TRUE),
@@ -2174,6 +2042,7 @@ audit_governance_summary <- function(conn, dossier_id = NULL, reference_date = S
   multicenter_without_dag <- if (nrow(dossiers) == 0 || nrow(projects) == 0) 0L else {
     project_dag <- latest_record_metric_snapshots(conn)
     if (!is.null(target)) project_dag <- project_dag[project_dag[["dossier_id"]] == target]
+    if (!is.na(target_project_id)) project_dag <- project_dag[project_dag[["redcap_project_id"]] == target_project_id]
     sum(dossiers$multicenter == 1, na.rm = TRUE) > 0 && sum(project_dag$dag_count %||% 0, na.rm = TRUE) == 0
   }
   file_export_risk <- if (nrow(structure) == 0 || nrow(users) == 0) 0L else {
@@ -2219,52 +2088,5 @@ audit_governance_summary <- function(conn, dossier_id = NULL, reference_date = S
 }
 
 dossier_readiness_summary <- function(conn, dossier_id, reference_date = Sys.Date()) {
-  id <- as.integer(dossier_id)
-  d <- data.table::as.data.table(DBI::dbGetQuery(conn, "SELECT * FROM dossiers WHERE id = ?", params = list(id)))
-  if (nrow(d) == 0) return(metric_empty())
-  structure <- structure_indicators(conn, id)
-  access <- access_security_summary(conn, id, reference_date)
-  audit <- audit_governance_summary(conn, id, reference_date)
-  overview <- project_overview(conn)
-  overview <- overview[overview[["dossier_id"]] == id]
-
-  cadrage_items <- c(
-    d$risk_level[[1]] != "a_qualifier",
-    d$mr_cnil[[1]] != "a_qualifier",
-    if (d$personal_data[[1]] == 1) d$consent_level[[1]] != "a_preciser" else TRUE
-  )
-  sync_diag <- dossier_sync_diagnostics(conn, dossier_id = id)
-  api_total <- if (nrow(sync_diag) == 0) 0 else sum(sync_diag$api_ok + sync_diag$api_refuse + sync_diag$api_error, na.rm = TRUE)
-  api_ok <- if (nrow(sync_diag) == 0) 0 else sum(sync_diag$api_ok, na.rm = TRUE)
-  quality <- latest_quality_snapshots(conn)
-  quality <- quality[quality[["dossier_id"]] == id]
-  active_errors <- if (nrow(quality) == 0) 0 else sum(quality$active_errors, na.rm = TRUE)
-  sensitive <- access[indicateur == "Droits sensibles"]$valeur %||% "0"
-  validation_missing <- if (nrow(structure) == 0) 0 else sum(structure$`Validations probables manquantes`, na.rm = TRUE)
-  completion <- if (nrow(overview) == 0 || !"completion_moyenne" %in% names(overview)) NA_real_ else mean(overview$completion_moyenne, na.rm = TRUE)
-
-  data.table::data.table(
-    axe = c("Cadrage", "Synchronisation", "Structure", "Qualité", "Accès", "Analyse"),
-    indicateur = c(
-      "Complétude du cadrage", "Couverture API", "Validation du dictionnaire",
-      "Dette qualité", "Moindre privilège", "Readiness analyse"
-    ),
-    valeur = c(
-      paste0(round(100 * mean(cadrage_items), 0), "%"),
-      if (api_total == 0) "0%" else paste0(round(100 * api_ok / api_total, 0), "%"),
-      as.character(validation_missing),
-      as.character(active_errors),
-      as.character(sensitive),
-      if (is.na(completion)) "NA" else paste0(round(completion, 0), "%")
-    ),
-    detail = c(
-      "risque, MR-CNIL, consentement",
-      paste0(api_ok, "/", api_total, " endpoint(s) OK"),
-      "champs semblant nécessiter une validation",
-      "anomalies actives",
-      "droits sensibles à revoir",
-      "complétion moyenne des formulaires"
-    ),
-    severite = c("moyenne", "moyenne", "moyenne", "moyenne", "haute", "basse")
-  )
+  pilotage_dossier_readiness_summary(conn, dossier_id, reference_date = reference_date)
 }

@@ -1,0 +1,76 @@
+body {
+  min-height: 100vh;
+  color: var(--ds-text);
+  background: linear-gradient(135deg, #FFFCF2 0%, var(--ds-bg) 48%, #F1F8FF 100%);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  border-bottom: 1px solid rgba(222, 216, 242, .88);
+  background: rgba(255, 255, 255, .86) !important;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(86, 76, 128, .07);
+}
+
+.navbar-brand {
+  color: var(--ds-text) !important;
+  font-weight: 750;
+  letter-spacing: 0;
+}
+
+.nav-link {
+  color: var(--ds-text-soft) !important;
+}
+
+.nav-link.active,
+.nav-link:hover {
+  color: var(--ds-text) !important;
+}
+
+.navbar .nav-link.active {
+  background: rgba(184, 167, 228, .24);
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 -2px 0 var(--ds-accent-primary-ink);
+}
+
+.container-fluid {
+  max-width: 1600px;
+  padding: 0 1.25rem 2rem;
+}
+
+.tab-content {
+  padding-top: 1.15rem;
+  overflow: visible;
+}
+
+.row,
+.fluid-row,
+[class*="col-sm-"],
+[class*="col-md-"],
+[class*="col-lg-"],
+[class*="col-xl-"] {
+  overflow: visible;
+}
+
+h2,
+h3 {
+  color: var(--ds-text);
+  letter-spacing: 0;
+}
+
+h2 {
+  margin: 1.25rem 0 .85rem;
+  font-size: 1.25rem;
+  font-weight: 720;
+}
+
+h3 {
+  margin: 0;
+  font-size: .96rem;
+  font-weight: 720;
+}
+

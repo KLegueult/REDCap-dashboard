@@ -64,6 +64,22 @@ initialize_database <- function(conn) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )",
+    "CREATE TABLE IF NOT EXISTS export_recipes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      dossier_id INTEGER NOT NULL REFERENCES dossiers(id) ON DELETE CASCADE,
+      redcap_project_id INTEGER NOT NULL REFERENCES redcap_projects(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      description TEXT,
+      arms_json TEXT NOT NULL DEFAULT '[]',
+      dags_json TEXT NOT NULL DEFAULT '[]',
+      events_json TEXT NOT NULL DEFAULT '[]',
+      forms_json TEXT NOT NULL DEFAULT '[]',
+      fields_json TEXT NOT NULL DEFAULT '[]',
+      filter_logic TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(redcap_project_id, name)
+    )",
     "CREATE TABLE IF NOT EXISTS inclusion_snapshots (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       dossier_id INTEGER NOT NULL REFERENCES dossiers(id) ON DELETE CASCADE,
@@ -104,11 +120,14 @@ initialize_database <- function(conn) {
     "CREATE TABLE IF NOT EXISTS roadmap_tasks (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       dossier_id INTEGER NOT NULL REFERENCES dossiers(id) ON DELETE CASCADE,
+      redcap_project_id INTEGER REFERENCES redcap_projects(id) ON DELETE SET NULL,
+      task_code TEXT,
       task_group TEXT NOT NULL,
       title TEXT NOT NULL,
       owner TEXT NOT NULL DEFAULT 'Kevin',
       external_dependency TEXT,
       due_date TEXT,
+      importance TEXT NOT NULL DEFAULT 'normale',
       status TEXT NOT NULL DEFAULT 'a_faire',
       source_template TEXT,
       created_at TEXT NOT NULL,
@@ -373,6 +392,20 @@ initialize_database <- function(conn) {
     included_30_days = "INTEGER",
     daily_rate_30_days = "REAL"
   ))
+  ensure_columns(conn, "export_recipes", c(
+    dags_json = "TEXT NOT NULL DEFAULT '[]'"
+  ))
+  ensure_columns(conn, "roadmap_tasks", c(
+    redcap_project_id = "INTEGER REFERENCES redcap_projects(id) ON DELETE SET NULL",
+    task_code = "TEXT",
+    importance = "TEXT NOT NULL DEFAULT 'normale'"
+  ))
+  DBI::dbExecute(
+    conn,
+    "UPDATE roadmap_tasks
+     SET task_code = 'D' || dossier_id || '-' || printf('%03d', id)
+     WHERE task_code IS NULL OR task_code = ''"
+  )
   ensure_columns(conn, "form_snapshots", c(
     status_incomplete_count = "INTEGER",
     status_unverified_count = "INTEGER",
@@ -403,6 +436,7 @@ initialize_database <- function(conn) {
     logging = "INTEGER NOT NULL DEFAULT 0",
     data_quality_execute = "INTEGER NOT NULL DEFAULT 0"
   ))
+  local_registry_assert_persistence_contract(conn)
   invisible(TRUE)
 }
 

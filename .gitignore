@@ -4,6 +4,7 @@
 .Ruserdata
 .Rproj.user/
 .Renviron
+shiny.log
 data/*.sqlite
 data/*.sqlite-shm
 data/*.sqlite-wal
@@ -13,4 +14,3 @@ data/imports/*
 renv/library/
 renv/staging/
 renv/python/
-

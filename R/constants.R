@@ -37,7 +37,26 @@ TASK_STATUSES <- c(
   "en_attente" = "En attente",
   "bloque" = "Bloqué",
   "termine" = "Terminé",
-  "non_applicable" = "Non applicable"
+  "non_applicable" = "Annulée"
+)
+
+TASK_GROUPS <- c(
+  "cadrage" = "Cadrage",
+  "conception" = "Conception",
+  "administration" = "Administration",
+  "reglementaire" = "Réglementaire",
+  "redcap" = "REDCap",
+  "qualite" = "Qualité",
+  "partenaires" = "Partenaires",
+  "analyse" = "Analyse",
+  "exploitation" = "Exploitation"
+)
+
+TASK_IMPORTANCE <- c(
+  "basse" = "Basse",
+  "normale" = "Normale",
+  "haute" = "Haute",
+  "critique" = "Critique"
 )
 
 DOCUMENT_STATUSES <- c(
@@ -46,4 +65,3 @@ DOCUMENT_STATUSES <- c(
   "valide" = "Validé",
   "non_applicable" = "Non applicable"
 )
-

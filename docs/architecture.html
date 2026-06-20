@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture du Dashboard local de pilotage REDCap</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f7f5fb;
+      --panel: #ffffff;
+      --ink: #23283a;
+      --muted: #667085;
+      --line: #ded8ee;
+      --accent: #7c6bb0;
+      --accent-soft: #eee9fb;
+      --warn: #8a5a00;
+      --ok: #166534;
+      --code: #f4f1fa;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+
+    header {
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
+      padding: 44px 24px 28px;
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    h1,
+    h2,
+    h3 {
+      line-height: 1.2;
+      margin: 0;
+    }
+
+    h1 {
+      max-width: 1040px;
+      margin: 0 auto 12px;
+      font-size: clamp(2rem, 5vw, 3.7rem);
+      letter-spacing: 0;
+    }
+
+    header p {
+      max-width: 1040px;
+      margin: 0 auto;
+      color: var(--muted);
+      font-size: 1.08rem;
+    }
+
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 24px;
+      margin: 18px 0;
+    }
+
+    h2 {
+      font-size: 1.35rem;
+      margin-bottom: 12px;
+    }
+
+    h3 {
+      font-size: 1.05rem;
+      margin: 22px 0 8px;
+    }
+
+    p,
+    li {
+      color: #384152;
+    }
+
+    a {
+      color: var(--accent);
+    }
+
+    code {
+      background: var(--code);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 0.12rem 0.32rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.93em;
+    }
+
+    pre {
+      overflow-x: auto;
+      background: var(--code);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    pre code {
+      border: 0;
+      padding: 0;
+      background: transparent;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 4px;
+      font-size: 0.95rem;
+    }
+
+    th,
+    td {
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid var(--line);
+      padding: 10px 8px;
+    }
+
+    th {
+      color: #1f2937;
+      background: #faf8ff;
+    }
+
+    .lead {
+      font-size: 1.05rem;
+      color: #344054;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #fff;
+    }
+
+    .card strong {
+      display: block;
+      margin-bottom: 6px;
+      color: #23283a;
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(120px, 1fr));
+      gap: 10px;
+      align-items: stretch;
+      margin: 18px 0 6px;
+    }
+
+    .flow div {
+      background: var(--accent-soft);
+      border: 1px solid #cfc5ea;
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+      font-weight: 650;
+      color: #3f3566;
+    }
+
+    .note {
+      border-left: 4px solid var(--accent);
+      background: #fbfaff;
+      padding: 12px 14px;
+      margin: 14px 0;
+      color: #344054;
+    }
+
+    .status {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 0.15rem 0.5rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      background: #eef7ee;
+      color: var(--ok);
+    }
+
+    @media (max-width: 820px) {
+      .flow {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Architecture du Dashboard local de pilotage REDCap</h1>
+    <p>Document technique décrivant les responsabilités de l'application Shiny, le registre SQLite local, les flux REDCap, les règles de sécurité et les points d'extension.</p>
+  </header>
+
+  <main>
+    <section>
+      <h2>Vue d'ensemble</h2>
+      <p class="lead">Le dashboard est une application locale R Shiny. Il sert à piloter des dossiers projets REDCap sans transformer la base locale en copie patient. Le registre SQLite conserve les décisions métier, les statuts, les tâches, les métadonnées REDCap, les snapshots agrégés et les traces de synchronisation.</p>
+      <div class="flow" aria-label="Flux général">
+        <div>Utilisateur Shiny</div>
+        <div>Contexte de sélection</div>
+        <div>Registre local SQLite</div>
+        <div>Client API REDCap</div>
+        <div>Exports ZIP</div>
+      </div>
+      <p>Les deux décisions structurantes sont documentées dans <code>docs/adr/0001-registre-local-source-verite.md</code> et <code>docs/adr/0002-records-redcap-en-memoire.md</code>.</p>
+    </section>
+
+    <section>
+      <h2>Décisions structurantes</h2>
+      <div class="grid">
+        <div class="card">
+          <strong>Registre local comme source de vérité</strong>
+          <p>Les dossiers, PID, règles d'inclusion, états, tâches et paramètres locaux vivent dans SQLite. REDCap reste une source interrogée en lecture seule pour les métadonnées et agrégats.</p>
+        </div>
+        <div class="card">
+          <strong>Records REDCap traités en mémoire</strong>
+          <p>Les records sont exportés temporairement pendant la synchronisation ou la génération d'un pack. Ils servent à calculer des agrégats puis ne sont pas persistés.</p>
+        </div>
+        <div class="card">
+          <strong>Contexte de sélection unique</strong>
+          <p>Les vues utilisent un objet métier combinant le dossier projet et, si nécessaire, un PID précis. Cela évite les mélanges entre PID d'un même dossier.</p>
+        </div>
+        <div class="card">
+          <strong>Synchronisation tolérante aux droits</strong>
+          <p>Chaque endpoint REDCap est journalisé séparément comme <code>ok</code>, <code>refuse</code> ou <code>erreur</code>. Un endpoint refusé ne bloque pas les autres snapshots.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Carte des modules</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Fichier</th>
+            <th>Responsabilité</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>app.R</code></td>
+            <td>Composition Shiny, navigation, observateurs, raccord des sorties et actions utilisateur.</td>
+          </tr>
+          <tr>
+            <td><code>R/db.R</code></td>
+            <td>Connexion SQLite, création du schéma, migrations simples par ajout de colonnes.</td>
+          </tr>
+          <tr>
+            <td><code>R/models.R</code></td>
+            <td>Commandes métier pour créer les dossiers, rattacher les PID, gérer les règles et recettes.</td>
+          </tr>
+          <tr>
+            <td><code>R/selected_context.R</code></td>
+            <td>Résolution du contexte dossier ou PID et filtrage défensif des lignes affichées.</td>
+          </tr>
+          <tr>
+            <td><code>R/local_registry_snapshots.R</code></td>
+            <td>Sélection du dernier snapshot par clé métier avec départage par date et ordre d'insertion.</td>
+          </tr>
+          <tr>
+            <td><code>R/local_registry_view.R</code></td>
+            <td>Projection filtrée des snapshots du registre local pour les tableaux généraux.</td>
+          </tr>
+          <tr>
+            <td><code>R/dossier_detail_projection.R</code></td>
+            <td>Projection de la fiche dossier. Elle centralise le filtrage dossier et PID des indicateurs affichés.</td>
+          </tr>
+          <tr>
+            <td><code>R/queries.R</code></td>
+            <td>Requêtes analytiques, indicateurs, dictionnaire, exports et synthèses de pilotage.</td>
+          </tr>
+          <tr>
+            <td><code>R/redcap_client.R</code></td>
+            <td>Client HTTP REDCap, sérialisation des paramètres, parsing JSON et CSV.</td>
+          </tr>
+          <tr>
+            <td><code>R/redcap_sync.R</code></td>
+            <td>Orchestration de la synchronisation REDCap et écriture des snapshots autorisés.</td>
+          </tr>
+          <tr>
+            <td><code>R/inclusion_evaluator.R</code></td>
+            <td>Calcul des inclusions depuis le PID source et la règle d'inclusion locale.</td>
+          </tr>
+          <tr>
+            <td><code>R/record_export_workbench.R</code></td>
+            <td>Atelier d'export des enregistrements, choix bornés au PID et requête d'export normalisée.</td>
+          </tr>
+          <tr>
+            <td><code>R/local_registry_persistence_contract.R</code></td>
+            <td>Contrat de persistance qui interdit les tables de records patients et les colonnes de secrets.</td>
+          </tr>
+          <tr>
+            <td><code>R/secrets.R</code></td>
+            <td>Lecture et écriture des tokens REDCap dans le trousseau local via <code>keyring</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Modèle métier</h2>
+      <p>Le vocabulaire métier est défini dans <code>CONTEXT.md</code>. Le terme central est le <strong>Dossier projet</strong>, qui représente une étude, une demande ou une activité clinique. Un dossier peut référencer plusieurs <strong>Projets REDCap</strong>, chacun identifié par un PID.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Concept</th>
+            <th>Rôle dans l'application</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Dossier projet</td>
+            <td>Unité métier de pilotage, porte les statuts, priorités, roadmap, règles et signaux.</td>
+          </tr>
+          <tr>
+            <td>Projet REDCap</td>
+            <td>Instance technique rattachée au dossier, identifiée par <code>pid</code> et par une clé de token.</td>
+          </tr>
+          <tr>
+            <td>PID source</td>
+            <td>Projet utilisé par défaut pour calculer les inclusions du dossier.</td>
+          </tr>
+          <tr>
+            <td>Contexte de sélection</td>
+            <td>État courant combinant un dossier et, optionnellement, un PID sélectionné.</td>
+          </tr>
+          <tr>
+            <td>Snapshot du registre local</td>
+            <td>Photographie datée de métadonnées ou d'agrégats issus d'une synchronisation ou d'un import.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Registre local SQLite</h2>
+      <p>La base est créée automatiquement au démarrage dans <code>data/redcap_dashboard.sqlite</code>, sauf si la variable d'environnement <code>REDCAP_DASHBOARD_DB</code> définit un autre chemin.</p>
+      <h3>Familles de tables</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Famille</th>
+            <th>Tables principales</th>
+            <th>Contenu autorisé</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Pilotage</td>
+            <td><code>dossiers</code>, <code>redcap_projects</code>, <code>inclusion_rules</code>, <code>export_recipes</code>, <code>roadmap_tasks</code></td>
+            <td>Données métier locales, statuts, rattachements PID, recettes d'export et tâches.</td>
+          </tr>
+          <tr>
+            <td>Synchronisation</td>
+            <td><code>sync_runs</code>, <code>admin_import_batches</code>, <code>app_settings</code></td>
+            <td>Historique de traitements, paramètres non secrets et résultats d'import.</td>
+          </tr>
+          <tr>
+            <td>Snapshots agrégés</td>
+            <td><code>inclusion_snapshots</code>, <code>data_quality_snapshots</code>, <code>record_metric_snapshots</code>, <code>log_activity_snapshots</code>, <code>api_capability_snapshots</code></td>
+            <td>Compteurs, dates, statuts d'API et agrégats sans record patient brut.</td>
+          </tr>
+          <tr>
+            <td>Snapshots REDCap</td>
+            <td><code>project_info_snapshots</code>, <code>metadata_field_snapshots</code>, <code>form_snapshots</code>, <code>user_snapshots</code>, <code>role_snapshots</code>, <code>event_snapshots</code>, <code>arm_snapshots</code></td>
+            <td>Métadonnées, structure, droits, événements, bras et informations de formulaire.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="note">Le contrat de persistance refuse explicitement les tables de records patients et les colonnes portant des secrets. Il est vérifié à l'initialisation de la base.</p>
+    </section>
+
+    <section>
+      <h2>Contexte de sélection et bornage PID</h2>
+      <p><code>resolve_selected_context()</code> produit un objet <code>selected_context</code> à partir du dossier courant et du PID optionnel. Les sorties de la fiche dossier et du registre local utilisent ce contexte pour filtrer les lignes par <code>redcap_project_id</code>, <code>dossier_id</code> ou colonne PID.</p>
+      <p>Si un PID ne fait pas partie du dossier sélectionné, le contexte devient invalide et les vues retournent des tableaux vides. Ce comportement évite l'affichage croisé entre deux PID, par exemple entre PID27 et PID351.</p>
+      <pre><code>Dossier projet sélectionné
+  -> Tous les PID du dossier
+  -> ou un PID précis
+  -> projections filtrées
+  -> tableaux, graphiques et exports cohérents</code></pre>
+    </section>
+
+    <section>
+      <h2>Synchronisation REDCap</h2>
+      <p>La synchronisation est orchestrée par <code>sync_redcap_project()</code>. Elle récupère les credentials, construit un client REDCap, interroge les endpoints disponibles puis écrit les snapshots autorisés dans SQLite.</p>
+      <h3>Endpoints interrogés</h3>
+      <p><code>version</code>, <code>project</code>, <code>metadata</code>, <code>records</code>, <code>users</code>, <code>roles</code>, <code>user_role_mapping</code>, <code>dags</code>, <code>arms</code>, <code>events</code>, <code>instruments</code>, <code>repeating</code> et <code>logs</code>.</p>
+      <h3>Écriture des snapshots</h3>
+      <p>Les fonctions <code>store_*()</code> transforment les réponses REDCap en snapshots spécialisés: informations projet, dictionnaire, formulaires, utilisateurs, rôles, métriques de records, logs, activité quotidienne et inclusions.</p>
+      <p>Les résultats de chaque endpoint sont aussi inscrits dans <code>api_capability_snapshots</code>. La fiche dossier peut ainsi montrer ce que le token autorise réellement.</p>
+    </section>
+
+    <section>
+      <h2>Traitement des records</h2>
+      <p>Les records REDCap sont manipulés dans deux cas: calcul des agrégats pendant la synchronisation et création d'un pack d'export demandé par l'utilisateur. Dans les deux cas, ils restent en mémoire R ou dans les fichiers exportés explicitement par l'utilisateur.</p>
+      <p>Les agrégats persistés sont limités aux compteurs de lignes, records distincts, événements, Data Access Groups, instruments répétés, taux de complétion et activités extraites des logs.</p>
+    </section>
+
+    <section>
+      <h2>Exports</h2>
+      <h3>Pack dictionnaire</h3>
+      <p>Le pack dictionnaire contient <code>dictionnaire.csv</code>, <code>mapping_choix.csv</code> et <code>manifest.json</code>. Il est borné au contexte dossier ou PID sélectionné.</p>
+      <h3>Pack enregistrements</h3>
+      <p>L'atelier d'export construit une <code>record_export_request</code> avec PID, bras, événements, formulaires, variables et logique REDCap. Les choix multiples sont dérivés du PID sélectionné, ce qui empêche d'exporter accidentellement un formulaire d'un autre PID.</p>
+      <p>Le <code>manifest.json</code> décrit le contexte, les filtres, les fichiers produits, les compteurs et les empreintes MD5. Il rend l'export plus reproductible et contrôlable.</p>
+    </section>
+
+    <section>
+      <h2>Sécurité et minimisation</h2>
+      <ul>
+        <li>Les tokens API REDCap sont stockés dans le trousseau local via <code>keyring</code>.</li>
+        <li>SQLite conserve seulement le nom de clé du token, jamais le token lui-même.</li>
+        <li>Les records patients ne sont pas persistés dans le registre local.</li>
+        <li>Le contrat de persistance interdit les tables et colonnes qui ressemblent à des records patients ou à des secrets.</li>
+        <li>La synchronisation utilise REDCap en lecture seule, selon les droits réels du token.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Interface Shiny</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Onglet</th>
+            <th>Usage principal</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>File d'action</td>
+            <td>Vue portefeuille, signaux opérationnels, scores santé et actions prioritaires.</td>
+          </tr>
+          <tr>
+            <td>Dossiers</td>
+            <td>Création des dossiers, rattachement des PID, règles d'inclusion et suppression contrôlée.</td>
+          </tr>
+          <tr>
+            <td>Fiche dossier</td>
+            <td>Vue détaillée par dossier et optionnellement par PID: pilotage, enregistrements, structure, dictionnaire, utilisateurs, accès et logs.</td>
+          </tr>
+          <tr>
+            <td>Synchronisation</td>
+            <td>Lancement des synchronisations API REDCap et suivi des capacités par endpoint.</td>
+          </tr>
+          <tr>
+            <td>Paramètres</td>
+            <td>Endpoint REDCap, clés de token, imports CSV et paramètres locaux.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>Tests et garanties</h2>
+      <p>La suite de tests est lancée avec:</p>
+      <pre><code>source("tests/testthat.R")</code></pre>
+      <p>Les tests couvrent la base SQLite, le client REDCap, la synchronisation, les exports, les recettes, les filtres, le contexte de sélection, le registre local et la projection de fiche dossier.</p>
+      <p>Les régressions importantes à surveiller sont le mélange entre PID d'un même dossier, la persistance accidentelle de records patients, la perte de sélection dans les champs multiples et les exports incomplets.</p>
+    </section>
+
+    <section>
+      <h2>Points d'extension</h2>
+      <ul>
+        <li>Ajouter un nouvel indicateur: écrire la requête dans <code>R/queries.R</code>, puis exposer une projection dans <code>R/dossier_detail_projection.R</code> ou <code>R/local_registry_view.R</code>.</li>
+        <li>Ajouter un snapshot: créer la table dans <code>R/db.R</code>, l'ajouter au contrat de persistance, puis créer une fonction <code>latest_*()</code>.</li>
+        <li>Ajouter un endpoint REDCap: l'implémenter dans <code>R/redcap_client.R</code>, l'appeler dans <code>sync_redcap_project()</code>, journaliser sa capacité et stocker uniquement les données autorisées.</li>
+        <li>Ajouter un export: produire un ZIP avec un <code>manifest.json</code> contenant le contexte, les filtres, les compteurs et les empreintes.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Commandes utiles</h2>
+      <pre><code># Installer les dépendances depuis renv.lock
+install.packages("renv")
+renv::restore()
+
+# Lancer l'application
+shiny::runApp()
+
+# Lancer les tests
+source("tests/testthat.R")
+
+# Utiliser une autre base SQLite
+Sys.setenv(REDCAP_DASHBOARD_DB = "/chemin/redcap_dashboard.sqlite")</code></pre>
+      <p><span class="status">À jour</span> Document rédigé pour l'état du dépôt au 15 juin 2026.</p>
+    </section>
+  </main>
+</body>
+</html>

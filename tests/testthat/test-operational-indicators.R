@@ -164,6 +164,44 @@ testthat::test_that("les signaux opérationnels priorisent droits, audit et conf
   testthat::expect_gt(scores$score_urgence[[1]], 0)
 })
 
+testthat::test_that("les signaux de pilotage canoniques alimentent les projections", {
+  fixture <- operational_sync_fixture()
+  conn <- fixture$conn
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  sync_redcap_project(
+    conn,
+    fixture$project_id,
+    transport = operational_redcap_transport(),
+    token_provider = operational_token_provider,
+    snapshot_date = "2026-06-14"
+  )
+
+  canonical <- pilotage_signals(conn, reference_date = "2026-06-14")
+  operational <- operational_signals(conn, reference_date = "2026-06-14")
+  testthat::expect_equal(
+    operational,
+    canonical[, .(categorie, dossier_id, dossier, pid, signal, detail, severite)]
+  )
+
+  actions <- list_action_queue(conn, reference_date = "2026-06-14")
+  canonical_actions <- canonical[actionable == TRUE, .(
+    categorie = action_categorie,
+    dossier_id,
+    dossier,
+    signal = action_signal,
+    echeance,
+    severite
+  )][order(pilotage_severity_rank(severite), categorie, dossier)]
+  testthat::expect_equal(actions, canonical_actions)
+
+  scores <- dossier_health_scores(conn, reference_date = "2026-06-14")
+  scoring <- pilotage_signal_score_summary(canonical, "dossier_id")
+  expected <- scoring[dossier_id == fixture$dossier_id]$health_penalty[[1]]
+  testthat::expect_equal(scores[dossier_id == fixture$dossier_id]$score_sante[[1]], max(0L, 100L - expected))
+  testthat::expect_equal(PILOTAGE_SEVERITY_TABLE[severite == "haute"]$urgency_points[[1]], 3L)
+})
+
 testthat::test_that("les signaux opérationnels supportent une base sans inclusion synchronisée", {
   conn <- test_conn()
   on.exit(DBI::dbDisconnect(conn), add = TRUE)

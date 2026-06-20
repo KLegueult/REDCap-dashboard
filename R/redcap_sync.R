@@ -519,59 +519,6 @@ store_record_metrics <- function(conn, redcap_project_id, records_result,
     )
   )
 
-  if (ncol(records) > 0) update_inclusion_snapshots_from_records(conn, redcap_project_id, records, snapshot_date)
-  invisible(TRUE)
-}
-
-update_inclusion_snapshots_from_records <- function(conn, redcap_project_id, records,
-                                                   snapshot_date = Sys.Date()) {
-  rules <- DBI::dbGetQuery(
-    conn,
-    "SELECT id, dossier_id, date_field FROM inclusion_rules
-     WHERE redcap_project_id = ? AND active = 1",
-    params = list(redcap_project_id)
-  )
-  if (nrow(rules) == 0) return(invisible(FALSE))
-  DBI::dbExecute(
-    conn,
-    "DELETE FROM inclusion_daily_snapshots WHERE redcap_project_id = ? AND snapshot_date = ?",
-    params = list(redcap_project_id, as.character(as.Date(snapshot_date)))
-  )
-  for (i in seq_len(nrow(rules))) {
-    date_field <- rules$date_field[[i]]
-    if (!date_field %in% names(records)) next
-    dates <- suppressWarnings(as.Date(records[[date_field]]))
-    ref_date <- as.Date(snapshot_date)
-    included_7_days <- sum(!is.na(dates) & dates >= ref_date - 6 & dates <= ref_date)
-    included_30_days <- sum(!is.na(dates) & dates >= ref_date - 29 & dates <= ref_date)
-    daily <- data.table::data.table(inclusion_date = dates[!is.na(dates)])
-    if (nrow(daily) > 0) {
-      daily <- daily[, .(included_count = .N), by = inclusion_date][order(inclusion_date)]
-      daily[, redcap_project_id := as.integer(redcap_project_id)]
-      daily[, snapshot_date := as.character(as.Date(snapshot_date))]
-      daily[, inclusion_date := as.character(inclusion_date)]
-      daily[, created_at := now_iso()]
-      insert_aggregate_rows(
-        conn,
-        "inclusion_daily_snapshots",
-        daily,
-        c("redcap_project_id", "snapshot_date", "inclusion_date", "included_count", "created_at")
-      )
-    }
-    add_inclusion_snapshot(
-      conn,
-      dossier_id = rules$dossier_id[[i]],
-      redcap_project_id = redcap_project_id,
-      snapshot_date = snapshot_date,
-      included_count = sum(!is.na(dates)),
-      last_inclusion_date = if (all(is.na(dates))) NA_character_ else max(dates, na.rm = TRUE),
-      records_evaluated = nrow(records),
-      included_7_days = included_7_days,
-      included_30_days = included_30_days,
-      daily_rate_30_days = round(included_30_days / 30, 2),
-      source = "api"
-    )
-  }
   invisible(TRUE)
 }
 
@@ -768,21 +715,22 @@ sync_redcap_project <- function(conn, redcap_project_id, days = 30,
 
   endpoint <- creds$endpoint
   token <- creds$token
+  client <- redcap_client(endpoint, token, transport)
 
   calls <- list(
-    version = function() redcap_export_version(endpoint, token, transport),
-    project = function() redcap_export_project(endpoint, token, transport),
-    metadata = function() redcap_export_metadata(endpoint, token, transport),
-    records = function() redcap_export_records(endpoint, token, transport = transport),
-    users = function() redcap_export_users(endpoint, token, transport),
-    roles = function() redcap_export_roles(endpoint, token, transport),
-    user_role_mapping = function() redcap_export_user_role_mapping(endpoint, token, transport),
-    dags = function() redcap_export_dags(endpoint, token, transport),
-    arms = function() redcap_export_arms(endpoint, token, transport),
-    events = function() redcap_export_events(endpoint, token, transport),
-    instruments = function() redcap_export_instruments(endpoint, token, transport),
-    repeating = function() redcap_export_repeating(endpoint, token, transport),
-    logs = function() redcap_export_logs(endpoint, token, days, transport = transport)
+    version = function() redcap_client_export_version(client),
+    project = function() redcap_client_export_project(client),
+    metadata = function() redcap_client_export_metadata(client),
+    records = function() redcap_client_export_records(client),
+    users = function() redcap_client_export_users(client),
+    roles = function() redcap_client_export_roles(client),
+    user_role_mapping = function() redcap_client_export_user_role_mapping(client),
+    dags = function() redcap_client_export_dags(client),
+    arms = function() redcap_client_export_arms(client),
+    events = function() redcap_client_export_events(client),
+    instruments = function() redcap_client_export_instruments(client),
+    repeating = function() redcap_client_export_repeating(client),
+    logs = function() redcap_client_export_logs(client, days)
   )
 
   results <- list()
@@ -805,6 +753,7 @@ sync_redcap_project <- function(conn, redcap_project_id, days = 30,
   store_role_snapshots(conn, redcap_project_id, results$roles, snapshot_date)
   store_user_snapshots(conn, redcap_project_id, results$users, results$roles, results$user_role_mapping, results$dags, snapshot_date)
   store_record_metrics(conn, redcap_project_id, results$records, results$logs, snapshot_date)
+  sync_pid_source_inclusion_snapshots(conn, redcap_project_id, client, results$records, snapshot_date)
   store_log_activity(conn, redcap_project_id, results$logs, days, snapshot_date)
   store_form_activity_daily(conn, redcap_project_id, results$logs, results$metadata, snapshot_date)
   store_user_activity_daily(conn, redcap_project_id, results$logs, snapshot_date)

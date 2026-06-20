@@ -1,0 +1,194 @@
+.shiny-notification {
+  border: 1px solid rgba(184, 167, 228, .42) !important;
+  border-radius: var(--radius-md) !important;
+  background: rgba(255, 255, 255, .98) !important;
+  color: var(--ds-text) !important;
+  box-shadow: 0 18px 48px rgba(86, 76, 128, .18) !important;
+}
+
+.shiny-notification-close {
+  color: var(--ds-text-muted) !important;
+}
+
+@media (max-width: 900px) {
+  .container-fluid {
+    padding: 0 .85rem 1.5rem;
+  }
+
+  .btn {
+    width: 100%;
+    margin: .25rem 0 0 !important;
+  }
+
+  .section-title:has(.section-actions) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .section-actions {
+    width: 100%;
+  }
+
+  .section-actions .btn {
+    width: 100%;
+  }
+
+  .dossier-modal-section-heading,
+  .pid-card-heading {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .dossier-modal-section-heading {
+    display: grid;
+  }
+
+  .pid-card-meta {
+    justify-content: flex-start;
+  }
+
+  .pid-card-fields,
+  .pid-card-fields-new,
+  .pid-card-footer {
+    grid-template-columns: 1fr;
+  }
+
+  .pid-card-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .record-export-recipe-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+
+  .logic-builder-heading,
+  .logic-group-heading,
+  .logic-group-title {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .logic-pill-root,
+  .logic-pill-group,
+  .logic-group-body,
+  .logic-rule-list,
+  .logic-rule {
+    align-items: stretch;
+  }
+
+  .logic-group-join {
+    justify-content: flex-start;
+  }
+
+  .logic-rule,
+  .logic-rule .logic-rule-field,
+  .logic-rule .logic-rule-operator,
+  .logic-rule .logic-rule-value {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  body {
+    overflow-x: hidden;
+  }
+
+  .navbar .container-fluid {
+    display: block;
+    padding: .75rem .85rem;
+  }
+
+  .navbar-brand {
+    display: block;
+    margin: 0 0 .45rem;
+  }
+
+  .navbar-nav {
+    display: flex;
+    flex-direction: row !important;
+    gap: .35rem;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: 0 0 .2rem;
+  }
+
+  .navbar-nav .nav-link {
+    flex: 0 0 auto;
+    padding: .45rem .62rem;
+    white-space: nowrap;
+  }
+
+  .panel,
+  .table-section {
+    padding: .8rem;
+  }
+
+  td,
+  th {
+    padding: .45rem .5rem !important;
+    font-size: .8rem;
+  }
+
+  #action_queue table,
+  #action_queue thead,
+  #action_queue tbody,
+  #action_queue tr,
+  #action_queue th,
+  #action_queue td {
+    display: block;
+    width: 100% !important;
+    min-width: 0;
+  }
+
+  #action_queue thead {
+    position: absolute;
+    width: 1px !important;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  #action_queue tr {
+    border: 1px solid rgba(222, 216, 242, .88);
+    border-radius: var(--radius-sm);
+    margin-bottom: .65rem;
+    background: rgba(255, 255, 255, .82);
+    overflow: hidden;
+  }
+
+  #action_queue td {
+    display: grid;
+    grid-template-columns: 6.5rem 1fr;
+    gap: .65rem;
+    border: 0 !important;
+  }
+
+  #action_queue td::before {
+    color: var(--ds-text-muted);
+    font-size: .76rem;
+    font-weight: 750;
+  }
+
+  #action_queue td:nth-child(1)::before {
+    content: "Catégorie";
+  }
+
+  #action_queue td:nth-child(2)::before {
+    content: "Dossier";
+  }
+
+  #action_queue td:nth-child(3)::before {
+    content: "Signal";
+  }
+
+  #action_queue td:nth-child(4)::before {
+    content: "Échéance";
+  }
+
+  #action_queue td:nth-child(5)::before {
+    content: "Sévérité";
+  }
+}

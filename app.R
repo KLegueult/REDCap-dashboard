@@ -8,67 +8,8 @@ if (length(missing_packages) > 0) {
   )
 }
 
-source("R/constants.R")
-source("R/utils.R")
-source("R/db.R")
-source("R/models.R")
-source("R/imports.R")
-source("R/queries.R")
-source("R/secrets.R")
-source("R/redcap_client.R")
-source("R/redcap_api.R")
-source("R/redcap_sync.R")
-source("R/demo_data.R")
-
-status_choices <- setNames(names(PILOTAGE_STATUSES), PILOTAGE_STATUSES)
-phase_choices <- setNames(names(REDCAP_PHASES), REDCAP_PHASES)
-
-panel <- function(title, ..., class = "") {
-  shiny::div(
-    class = paste("panel", class),
-    shiny::div(class = "panel-heading", shiny::h3(title)),
-    ...
-  )
-}
-
-table_section <- function(title, output_id) {
-  shiny::div(
-    class = "table-section",
-    shiny::div(class = "section-title", shiny::h3(title)),
-    shiny::tableOutput(output_id)
-  )
-}
-
-dt_section <- function(title, output_id) {
-  shiny::div(
-    class = "table-section dt-section",
-    shiny::div(class = "section-title", shiny::h3(title)),
-    DT::dataTableOutput(output_id)
-  )
-}
-
-plot_section <- function(title, output_id, height = "260px") {
-  shiny::div(
-    class = "table-section chart-section",
-    shiny::div(class = "section-title", shiny::h3(title)),
-    shiny::plotOutput(output_id, height = height)
-  )
-}
-
-metric_cards <- function(data) {
-  if (is.null(data) || nrow(data) == 0) return(NULL)
-  shiny::div(
-    class = "metric-grid",
-    lapply(seq_len(nrow(data)), function(i) {
-      shiny::div(
-        class = "metric-card",
-        shiny::span(class = "metric-label", data$label[[i]]),
-        shiny::strong(data$value[[i]]),
-        shiny::span(class = "metric-detail", data$detail[[i]])
-      )
-    })
-  )
-}
+source("R/bootstrap.R")
+dashboard_source_files(include_app = TRUE)
 
 app_ui <- function() {
   shiny::navbarPage(
@@ -76,101 +17,36 @@ app_ui <- function() {
     id = "main_nav",
     theme = bslib::bs_theme(
       version = 5,
-      bg = "#0B0F1A",
-      fg = "#E6E8F0",
-      primary = "#F2C94C",
-      secondary = "#9D8FC7",
+      bg = ui_colors$page_bg,
+      fg = ui_colors$text,
+      primary = ui_colors$yellow,
+      secondary = ui_colors$lavender,
       base_font = bslib::font_collection("Inter", "system-ui", "sans-serif")
     ),
     header = shiny::tagList(shiny::includeCSS("www/styles.css")),
     shiny::tabPanel(
       "File d'action",
-      shiny::fluidRow(
-        shiny::column(12, shiny::uiOutput("summary_cards"))
-      ),
-      shiny::fluidRow(
-        shiny::column(12, shiny::uiOutput("operational_signal_cards"))
-      ),
-      shiny::fluidRow(
-        shiny::column(8, table_section("Signaux opérationnels prioritaires", "operational_signals_table")),
-        shiny::column(4, table_section("Scores santé des dossiers", "health_scores_table"))
-      ),
-      shiny::fluidRow(
-        shiny::column(7, table_section("Vue d'ensemble des projets", "project_overview_table")),
-        shiny::column(5, plot_section("Records par projet", "overview_records_plot"))
-      ),
-      shiny::fluidRow(
-        shiny::column(12, table_section("Portefeuille et pilotage local", "portfolio_indicators_table"))
-      ),
-      shiny::fluidRow(
-        shiny::column(12, table_section("File d'action", "action_queue"))
-      )
+      action_dashboard_ui()
     ),
     shiny::tabPanel(
       "Dossiers",
       shiny::fluidRow(
         shiny::column(
-          4,
-          panel(
-            "Créer un dossier",
-            shiny::textInput("dossier_title", "Titre"),
-            shiny::selectInput("project_type", "Type de projet", PROJECT_TYPES),
-            shiny::selectInput("pilotage_status", "État de pilotage", status_choices),
-            shiny::selectInput("priority", "Priorité", c("Standard" = "standard", "Haute" = "haute", "Urgente" = "urgente")),
-            shiny::checkboxInput("personal_data", "Données personnelles", TRUE),
-            shiny::checkboxInput("multicenter", "Multicentrique", FALSE),
-            shiny::checkboxInput("requires_cpp", "CPP requis", FALSE),
-            shiny::checkboxInput("requires_ansm", "ANSM requise", FALSE),
-            shiny::actionButton("create_dossier", "Créer", class = "btn-primary")
-          )
-        ),
-        shiny::column(
-          4,
-          panel(
-            "Rattacher un PID",
-            shiny::selectInput("pid_dossier_id", "Dossier", choices = NULL),
-            shiny::textInput("pid", "PID REDCap"),
-            shiny::uiOutput("pid_endpoint_hint"),
-            shiny::uiOutput("pid_token_hint"),
-            shiny::selectInput("phase", "Phase REDCap", phase_choices),
-            shiny::checkboxInput("is_source", "PID source des inclusions", TRUE),
-            shiny::actionButton("attach_pid", "Rattacher", class = "btn-secondary")
-          )
-        ),
-        shiny::column(
-          4,
-          panel(
-            "Règle d'inclusion",
-            shiny::selectInput("rule_project_id", "Projet REDCap", choices = NULL),
-            shiny::textInput("date_field", "Champ date d'inclusion"),
-            shiny::textInput("inclusion_condition", "Condition d'inclusion"),
-            shiny::actionButton("save_inclusion_rule", "Enregistrer", class = "btn-secondary")
-          )
-        )
-      ),
-      shiny::fluidRow(
-        shiny::column(
           12,
-          panel(
-            "Supprimer un dossier",
-            class = "panel-danger",
-            shiny::fluidRow(
-              shiny::column(4, shiny::selectInput("delete_dossier_id", "Dossier", choices = NULL)),
-              shiny::column(6, shiny::uiOutput("delete_dossier_summary")),
-              shiny::column(2, shiny::div(class = "delete-actions", shiny::actionButton("request_delete_dossier", "Supprimer", class = "btn-danger")))
-            )
+          dt_section_with_actions(
+            "Dossiers suivis",
+            "dossiers_table",
+            shiny::actionButton("open_dossier_modal", "Créer un dossier", class = "btn-primary")
           )
         )
-      ),
-      shiny::fluidRow(
-        shiny::column(12, table_section("Dossiers suivis", "dossiers_table"))
       )
     ),
     shiny::tabPanel(
       "Fiche dossier",
       shiny::fluidRow(
         shiny::column(4, shiny::selectInput("selected_dossier", "Dossier", choices = NULL)),
-        shiny::column(8, shiny::uiOutput("dossier_header"))
+        shiny::column(3, shiny::uiOutput("selected_project_filter")),
+        shiny::column(5, shiny::uiOutput("dossier_header"))
       ),
       shiny::fluidRow(
         shiny::column(12, shiny::uiOutput("dossier_indicator_cards"))
@@ -214,61 +90,7 @@ app_ui <- function() {
           shiny::fluidRow(
             shiny::column(
               12,
-              panel(
-                "Exporter les enregistrements",
-                shiny::fluidRow(
-                  shiny::column(3, shiny::selectInput("record_export_project_id", "PID", choices = NULL)),
-                  shiny::column(
-                    3,
-                    shiny::selectizeInput(
-                      "record_export_arms",
-                      "Bras",
-                      choices = NULL,
-                      multiple = TRUE,
-                      options = list(placeholder = "Tous")
-                    )
-                  ),
-                  shiny::column(
-                    3,
-                    shiny::selectizeInput(
-                      "record_export_events",
-                      "Événements",
-                      choices = NULL,
-                      multiple = TRUE,
-                      options = list(placeholder = "Tous")
-                    )
-                  ),
-                  shiny::column(
-                    3,
-                    shiny::selectizeInput(
-                      "record_export_forms",
-                      "Formulaires",
-                      choices = NULL,
-                      multiple = TRUE,
-                      options = list(placeholder = "Tous")
-                    )
-                  )
-                ),
-                shiny::fluidRow(
-                  shiny::column(
-                    9,
-                    shiny::textAreaInput(
-                      "record_export_filter_logic",
-                      "Logique REDCap",
-                      value = "",
-                      rows = 2,
-                      placeholder = "[age] >= 18"
-                    )
-                  ),
-                  shiny::column(
-                    3,
-                    shiny::div(
-                      class = "record-export-action",
-                      shiny::downloadButton("download_records_export", "Exporter les enregistrements", class = "btn-secondary")
-                    )
-                  )
-                )
-              )
+              record_export_panel_ui()
             )
           ),
           shiny::fluidRow(
@@ -302,7 +124,7 @@ app_ui <- function() {
               12,
               shiny::div(
                 class = "dictionary-actions",
-                shiny::downloadButton("download_dictionary_csv", "Exporter CSV", class = "btn-secondary")
+                shiny::downloadButton("download_dictionary_csv", "Exporter le pack dictionnaire", class = "btn-secondary")
               )
             )
           ),
@@ -394,40 +216,6 @@ app_ui <- function() {
           )
         )
       )
-    ),
-    shiny::tabPanel(
-      "Paramètres",
-      shiny::fluidRow(
-        shiny::column(
-          6,
-          panel(
-            "Endpoint global",
-            shiny::textInput("api_endpoint", "Endpoint API"),
-            shiny::uiOutput("api_endpoint_status"),
-            shiny::actionButton("save_endpoint", "Enregistrer l'endpoint", class = "btn-primary")
-          )
-        ),
-        shiny::column(
-          6,
-          panel(
-            "Token d'un projet",
-            shiny::selectInput("token_project_id", "Projet REDCap", choices = NULL),
-            shiny::uiOutput("token_project_hint"),
-            shiny::passwordInput("project_api_token", "Token API"),
-            shiny::actionButton("save_project_token", "Enregistrer le token", class = "btn-primary")
-          )
-        )
-      ),
-      shiny::fluidRow(
-        shiny::column(
-          12,
-          panel(
-            "Base locale",
-            shiny::verbatimTextOutput("db_path"),
-            shiny::actionButton("seed_demo", "Créer un exemple fictif", class = "btn-secondary")
-          )
-        )
-      )
     )
   )
 }
@@ -438,25 +226,12 @@ app_server <- function(input, output, session) {
   shiny::onSessionEnded(function() DBI::dbDisconnect(conn))
   refresh <- shiny::reactiveVal(0L)
   pending_delete_dossier_id <- shiny::reactiveVal(NULL)
+  pending_delete_redcap_project_id <- shiny::reactiveVal(NULL)
+  dossier_modal_dossier_id <- shiny::reactiveVal(NULL)
 
   bump <- function() refresh(refresh() + 1L)
-  empty_plot <- function(message) {
-    graphics::par(bg = "#121827", mar = c(1, 1, 1, 1), fg = "#E6E8F0")
-    graphics::plot.new()
-    graphics::text(.5, .5, message, col = "#A7AEC2", cex = 1)
-  }
-  chart_par <- function(mar = c(5, 4, 3, 1)) {
-    graphics::par(
-      bg = "#121827",
-      fg = "#E6E8F0",
-      col.axis = "#CAD0DF",
-      col.lab = "#CAD0DF",
-      col.main = "#E6E8F0",
-      mar = mar
-    )
-  }
   update_select_preserving <- function(input_id, choices) {
-    current <- input[[input_id]] %||% ""
+    current <- shiny::isolate(input[[input_id]] %||% "")
     values <- as.character(unname(choices))
     selected <- if (length(values) == 0) {
       character(0)
@@ -467,19 +242,51 @@ app_server <- function(input, output, session) {
     }
     shiny::updateSelectInput(session, input_id, choices = choices, selected = selected)
   }
-  update_selectize_preserving_multiple <- function(input_id, choices) {
-    current <- input[[input_id]] %||% character()
+  update_selectize_multiple <- function(input_id, choices, selected = character()) {
     values <- as.character(unname(choices))
-    selected <- intersect(as.character(current), values)
-    shiny::updateSelectizeInput(session, input_id, choices = choices, selected = selected, server = TRUE)
+    selected <- intersect(as.character(selected %||% character()), values)
+    shiny::freezeReactiveValue(input, input_id)
+    shiny::updateSelectizeInput(session, input_id, choices = choices, selected = selected, server = FALSE)
   }
   filter_dossier_rows <- function(data, dossier_id) {
-    if (nrow(data) == 0 || !"dossier_id" %in% names(data)) return(data[0])
-    data[data[["dossier_id"]] == as.integer(dossier_id)]
+    ctx <- resolve_selected_context(conn, dossier_id)
+    filter_selected_context_rows(ctx, data)
   }
   filter_project_rows <- function(data, redcap_project_id) {
+    target_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
     if (nrow(data) == 0 || !"redcap_project_id" %in% names(data)) return(data[0])
-    data[data[["redcap_project_id"]] == as.integer(redcap_project_id)]
+    if (is.na(target_project_id)) return(data[0])
+    data[data[["redcap_project_id"]] == target_project_id, ]
+  }
+  filter_dossier_project_rows <- function(data, dossier_id, redcap_project_id = NULL) {
+    ctx <- resolve_selected_context(conn, dossier_id, redcap_project_id)
+    filter_selected_context_rows(ctx, data)
+  }
+  scoped_project_id <- function(project_id, dossier_id = NULL) {
+    project_id <- suppressWarnings(as.integer(project_id %||% NA_integer_))
+    dossier_id <- suppressWarnings(as.integer(dossier_id %||% NA_integer_))
+    if (is.na(project_id)) return(NA_integer_)
+    if (!is.na(dossier_id)) {
+      ctx <- resolve_selected_context(conn, dossier_id, project_id)
+      return(selected_context_project_id(ctx))
+    }
+
+    sql <- "SELECT id FROM redcap_projects WHERE id = ?"
+    params <- list(project_id)
+    rows <- DBI::dbGetQuery(conn, sql, params = params)
+    if (nrow(rows) == 1) project_id else NA_integer_
+  }
+  selected_project_pid <- function(redcap_project_id) {
+    redcap_project_id <- suppressWarnings(as.integer(redcap_project_id %||% NA_integer_))
+    if (is.na(redcap_project_id)) return(NA_character_)
+    p <- projects()
+    p <- p[p[["id"]] == redcap_project_id]
+    if (nrow(p) == 0) NA_character_ else as.character(p$pid[[1]])
+  }
+  filter_pid_column <- function(data, pid) {
+    target_pid <- as.character(pid %||% NA_character_)
+    if (nrow(data) == 0 || is.na(target_pid) || !"PID" %in% names(data)) return(data)
+    data[data[["PID"]] == target_pid, ]
   }
   export_slug <- function(x) {
     x <- tolower(trimws(as.character(x %||% "")))
@@ -488,6 +295,87 @@ app_server <- function(input, output, session) {
     x <- gsub("(^-+|-+$)", "", x)
     if (!nzchar(x)) "dossier" else x
   }
+  dossier_choices <- function() {
+    d <- dossiers()
+    if (nrow(d) == 0) character() else stats::setNames(as.character(d$id), d$title)
+  }
+  project_choices <- function(dossier_id = NULL) {
+    p <- projects()
+    target_dossier_id <- suppressWarnings(as.integer(dossier_id %||% NA_integer_))
+    if (!is.na(target_dossier_id) && nrow(p) > 0) p <- p[p[["dossier_id"]] == target_dossier_id]
+    if (nrow(p) == 0) character() else stats::setNames(as.character(p$id), paste0(p$dossier, " - PID ", p$pid))
+  }
+  first_choice_value <- function(choices) {
+    values <- as.character(unname(choices))
+    if (length(values) == 0) character(0) else values[[1]]
+  }
+  bool_value <- function(x) {
+    isTRUE(as.integer(x %||% 0L) == 1L)
+  }
+  dossier_registry_dt <- function(data) {
+    if (nrow(data) == 0) {
+      return(dashboard_dt(data.frame(Message = "Aucun dossier."), page_length = 10))
+    }
+    data[, updated_date := as.character(as.Date(substr(updated_at, 1, 10)))]
+    data[is.na(updated_date), updated_date := ""]
+    display <- data[, .(
+      .dossier_id = id,
+      ID = id,
+      Titre = title,
+      Type = project_type,
+      État = label_from_named(PILOTAGE_STATUSES, pilotage_status),
+      Priorité = priority,
+      `Données personnelles` = ifelse(personal_data == 1, "Oui", "Non"),
+      Multicentrique = ifelse(multicenter == 1, "Oui", "Non"),
+      `Mis à jour` = updated_date
+    )]
+    DT::datatable(
+      display,
+      rownames = FALSE,
+      filter = "top",
+      escape = TRUE,
+      class = "compact stripe dashboard-data-table dossier-registry-table",
+      selection = "none",
+      callback = DT::JS(
+        "table.on('click', 'tbody tr', function() {
+          var row = table.row(this);
+          var data = row.data();
+          if (data && data.length) {
+            Shiny.setInputValue('dossier_clicked', data[0], {priority: 'event'});
+          }
+        });"
+      ),
+      options = list(
+        pageLength = 10,
+        lengthMenu = list(c(10, 25, 50, 100, -1), c("10", "25", "50", "100", "Tous")),
+        autoWidth = TRUE,
+        scrollX = TRUE,
+        dom = "lfrtip",
+        stateSave = FALSE,
+        destroy = TRUE,
+        columnDefs = list(list(targets = 0, visible = FALSE, searchable = FALSE))
+      )
+    )
+  }
+
+  selected_dossier_id <- shiny::reactive({
+    shiny::req(input$selected_dossier)
+    as.integer(input$selected_dossier)
+  })
+
+  selected_context <- shiny::reactive({
+    refresh()
+    resolve_selected_context(conn, selected_dossier_id(), input$selected_project_id)
+  })
+
+  selected_record_export_context <- shiny::reactive({
+    refresh()
+    resolve_selected_context(conn, selected_dossier_id(), input$record_export_project_id)
+  })
+
+  selected_record_export_project_id <- shiny::reactive({
+    selected_context_project_id(selected_record_export_context())
+  })
 
   dossiers <- shiny::reactive({
     refresh()
@@ -527,57 +415,57 @@ app_server <- function(input, output, session) {
   })
 
   shiny::observe({
-    p <- projects()
     dossier_id <- suppressWarnings(as.integer(input$selected_dossier %||% NA_integer_))
-    if (!is.na(dossier_id)) p <- p[p[["dossier_id"]] == dossier_id]
+    p <- if (is.na(dossier_id)) {
+      data.table::data.table()
+    } else {
+      data.table::as.data.table(DBI::dbGetQuery(
+        conn,
+        "SELECT id, pid FROM redcap_projects WHERE dossier_id = ? ORDER BY pid",
+        params = list(dossier_id)
+      ))
+    }
     p_choices <- if (nrow(p) == 0) character() else stats::setNames(p$id, paste0("PID ", p$pid))
     update_select_preserving("record_export_project_id", p_choices)
   })
 
-  shiny::observe({
-    refresh()
-    project_id <- suppressWarnings(as.integer(input$record_export_project_id %||% NA_integer_))
-    if (is.na(project_id)) {
-      update_selectize_preserving_multiple("record_export_arms", character())
-      update_selectize_preserving_multiple("record_export_events", character())
-      update_selectize_preserving_multiple("record_export_forms", character())
-      return()
-    }
-
-    arms <- latest_arm_snapshots(conn)
-    arms <- filter_project_rows(arms, project_id)
-    if (nrow(arms) > 0) {
-      arms[, label := arm_name]
-      arms[is.na(label) | !nzchar(label), label := paste0("Bras ", arm_num)]
-      arm_choices <- stats::setNames(as.character(arms$arm_num), arms$label)
-    } else {
-      arm_choices <- character()
-    }
-
-    events <- latest_event_snapshots(conn)
-    events <- filter_project_rows(events, project_id)
-    if (nrow(events) > 0) {
-      events[, event_key := as.character(unique_event_name)]
-      events[is.na(event_key) | !nzchar(event_key), event_key := as.character(event_name)]
-      events[, label := paste0(event_name, " (", event_key, ")")]
-      event_choices <- stats::setNames(events$event_key, events$label)
-    } else {
-      event_choices <- character()
-    }
-
-    forms <- latest_form_snapshots(conn)
-    forms <- filter_project_rows(forms, project_id)
-    if (nrow(forms) > 0) {
-      forms <- forms[order(form_name)]
-      form_choices <- stats::setNames(forms$form_name, forms$form_name)
-    } else {
-      form_choices <- character()
-    }
-
-    update_selectize_preserving_multiple("record_export_arms", arm_choices)
-    update_selectize_preserving_multiple("record_export_events", event_choices)
-    update_selectize_preserving_multiple("record_export_forms", form_choices)
-  })
+  register_record_export_server(
+    input = input,
+    output = output,
+    session = session,
+    conn = conn,
+    refresh = refresh,
+    bump = bump,
+    dossiers = dossiers,
+    projects = projects,
+    selected_dossier_id = selected_dossier_id,
+    selected_record_export_context = selected_record_export_context,
+    selected_record_export_project_id = selected_record_export_project_id,
+    scoped_project_id = scoped_project_id,
+    update_selectize_multiple = update_selectize_multiple,
+    export_slug = export_slug
+  )
+  register_recording_server(
+    output = output,
+    conn = conn,
+    refresh = refresh,
+    selected_context = selected_context
+  )
+  register_dictionary_server(
+    output = output,
+    conn = conn,
+    refresh = refresh,
+    selected_context = selected_context,
+    export_slug = export_slug
+  )
+  register_action_dashboard_server(
+    input = input,
+    output = output,
+    session = session,
+    conn = conn,
+    refresh = refresh,
+    bump = bump
+  )
 
   output$api_endpoint_status <- shiny::renderUI({
     refresh()
@@ -615,144 +503,314 @@ app_server <- function(input, output, session) {
     )
   })
 
-  output$summary_cards <- shiny::renderUI({
-    refresh()
-    counts <- dashboard_counts(conn)
+  pid_field_id <- function(prefix, redcap_project_id) paste0(prefix, "_", as.integer(redcap_project_id))
+  pid_action_js <- function(action, redcap_project_id) {
+    sprintf(
+      "Shiny.setInputValue('pid_card_action', {action: '%s', id: %d, nonce: Math.random()}, {priority: 'event'});",
+      action,
+      as.integer(redcap_project_id)
+    )
+  }
+  modal_text_value <- function(x) {
+    x <- as.character(x %||% "")
+    if (length(x) == 0 || is.na(x[[1]])) "" else x[[1]]
+  }
+  pid_token_hint <- function(pid, token_key_name = "") {
+    token_key <- trimws(modal_text_value(token_key_name))
+    if (!nzchar(token_key)) token_key <- make_redcap_token_key_name(pid)
+    shiny::div(class = "field-note", "Clé trousseau: ", shiny::code(token_key))
+  }
+  existing_pid_card_ui <- function(project) {
+    redcap_project_id <- as.integer(project$id[[1]])
     shiny::div(
-      class = "summary-grid",
-      lapply(seq_len(nrow(counts)), function(i) {
+      class = "pid-card",
+      shiny::div(
+        class = "pid-card-heading",
+        shiny::h4(paste0("PID ", project$pid[[1]])),
         shiny::div(
-          class = "summary-card",
-          shiny::span(class = "summary-label", counts$indicateur[[i]]),
-          shiny::strong(counts$valeur[[i]])
+          class = "pid-card-meta",
+          shiny::span(class = "badge", if (project$is_inclusion_source[[1]] == 1) "PID source" else "PID rattaché"),
+          pid_token_hint(project$pid[[1]], project$token_key_name[[1]])
         )
-      })
+      ),
+      shiny::div(
+        class = "pid-card-fields",
+        shiny::passwordInput(pid_field_id("pid_token", redcap_project_id), "Token API"),
+        shiny::textInput(
+          pid_field_id("pid_date_field", redcap_project_id),
+          "Champ date d'inclusion",
+          value = modal_text_value(project$date_field[[1]])
+        )
+      ),
+      shiny::div(
+        class = "pid-card-footer",
+        shiny::textAreaInput(
+          pid_field_id("pid_condition", redcap_project_id),
+          "Condition d'inclusion",
+          value = modal_text_value(project$inclusion_condition[[1]]),
+          rows = 2
+        ),
+        shiny::div(
+          class = "pid-card-actions",
+          shiny::actionButton(
+            paste0("save_pid_", redcap_project_id),
+            "Enregistrer",
+            class = "btn-secondary",
+            onclick = pid_action_js("save", redcap_project_id)
+          ),
+          shiny::actionButton(
+            paste0("delete_pid_", redcap_project_id),
+            "Supprimer le PID",
+            class = "btn-danger",
+            onclick = pid_action_js("delete", redcap_project_id)
+          )
+        )
+      )
     )
-  })
+  }
+  new_pid_card_ui <- function() {
+    shiny::div(
+      class = "pid-card pid-card-new",
+      shiny::div(class = "pid-card-heading", shiny::h4("Rattacher un PID")),
+      shiny::div(
+        class = "pid-card-fields pid-card-fields-new",
+        shiny::textInput("new_pid", "PID REDCap"),
+        shiny::passwordInput("new_project_api_token", "Token API"),
+        shiny::textInput("new_date_field", "Champ date d'inclusion")
+      ),
+      shiny::div(
+        class = "pid-card-footer",
+        shiny::textAreaInput("new_inclusion_condition", "Condition d'inclusion", rows = 2),
+        shiny::div(class = "pid-card-actions", shiny::actionButton("attach_pid", "Rattacher", class = "btn-primary"))
+      )
+    )
+  }
+  dossier_pid_cards_ui <- function(dossier_id) {
+    projects_for_dossier <- list_dossier_redcap_projects(conn, dossier_id)
+    shiny::tags$section(
+      class = "dossier-modal-section",
+      shiny::div(
+        class = "dossier-modal-section-heading",
+        shiny::h4("PID REDCap"),
+        shiny::span(class = "field-note", paste0(nrow(projects_for_dossier), " PID rattaché(s)"))
+      ),
+      if (nrow(projects_for_dossier) > 0) {
+        lapply(seq_len(nrow(projects_for_dossier)), function(i) existing_pid_card_ui(projects_for_dossier[i]))
+      },
+      new_pid_card_ui()
+    )
+  }
+  dossier_modal_ui <- function(dossier = NULL) {
+    edit_mode <- !is.null(dossier)
+    current_dossier_id <- if (edit_mode) as.integer(dossier$id[[1]]) else NA_integer_
+    priority_choices <- c("Standard" = "standard", "Haute" = "haute", "Urgente" = "urgente")
+    phase_selected <- if (edit_mode) dossier_redcap_phase(conn, current_dossier_id) else "conception"
 
-  output$operational_signal_cards <- shiny::renderUI({
-    refresh()
-    metric_cards(operational_signal_cards(conn))
-  })
+    shiny::modalDialog(
+      title = if (edit_mode) dossier$title[[1]] else "Créer un dossier",
+      size = "l",
+      shiny::div(
+        class = "dossier-modal",
+        shiny::tags$section(
+          class = "dossier-modal-section",
+          shiny::h4(if (edit_mode) "Informations du dossier" else "Créer un dossier"),
+          shiny::fluidRow(
+            shiny::column(6, shiny::textInput("dossier_title", "Titre", value = if (edit_mode) dossier$title[[1]] else "")),
+            shiny::column(6, shiny::selectInput("project_type", "Type de projet", PROJECT_TYPES, selected = if (edit_mode) dossier$project_type[[1]] else PROJECT_TYPES[[1]]))
+          ),
+          shiny::fluidRow(
+            shiny::column(3, shiny::selectInput("pilotage_status", "État de pilotage", status_choices, selected = if (edit_mode) dossier$pilotage_status[[1]] else "a_cadrer")),
+            shiny::column(3, shiny::selectInput("priority", "Priorité", priority_choices, selected = if (edit_mode) dossier$priority[[1]] else "standard")),
+            shiny::column(3, shiny::selectInput("dossier_phase", "Phase REDCap commune", phase_choices, selected = phase_selected)),
+            shiny::column(3, shiny::checkboxInput("personal_data", "Données personnelles", value = if (edit_mode) bool_value(dossier$personal_data[[1]]) else TRUE))
+          ),
+          shiny::fluidRow(
+            shiny::column(4, shiny::checkboxInput("multicenter", "Multicentrique", value = if (edit_mode) bool_value(dossier$multicenter[[1]]) else FALSE)),
+            shiny::column(4, shiny::checkboxInput("requires_cpp", "CPP requis", value = if (edit_mode) bool_value(dossier$requires_cpp[[1]]) else FALSE)),
+            shiny::column(4, shiny::checkboxInput("requires_ansm", "ANSM requise", value = if (edit_mode) bool_value(dossier$requires_ansm[[1]]) else FALSE))
+          ),
+          shiny::actionButton("save_dossier_modal", if (edit_mode) "Enregistrer le dossier" else "Créer", class = "btn-primary")
+        ),
+        if (edit_mode) dossier_pid_cards_ui(current_dossier_id),
+        if (edit_mode) {
+          shiny::tags$section(
+            class = "dossier-modal-section dossier-modal-danger",
+            shiny::h4("Supprimer le dossier"),
+            shiny::fluidRow(
+              shiny::column(9, shiny::uiOutput("delete_dossier_summary")),
+              shiny::column(3, shiny::div(class = "delete-actions", shiny::actionButton("request_delete_dossier", "Supprimer le dossier", class = "btn-danger")))
+            )
+          )
+        },
+        shiny::tags$details(
+          class = "dossier-modal-details",
+          shiny::tags$summary("Paramètres globaux"),
+          shiny::fluidRow(
+            shiny::column(6, shiny::textInput("api_endpoint", "Endpoint API", value = get_setting(conn, "redcap_api_endpoint", ""))),
+            shiny::column(6, shiny::uiOutput("api_endpoint_status"))
+          ),
+          shiny::actionButton("save_endpoint", "Enregistrer l'endpoint", class = "btn-primary"),
+          shiny::hr(),
+          shiny::verbatimTextOutput("db_path"),
+          shiny::actionButton("seed_demo", "Créer un exemple fictif", class = "btn-secondary")
+        )
+      ),
+      footer = shiny::modalButton("Fermer"),
+      easyClose = TRUE
+    )
+  }
 
-  output$operational_signals_table <- shiny::renderTable({
-    refresh()
-    signals <- operational_signals(conn)
-    if (nrow(signals) == 0) return(data.frame(Message = "Aucun signal opérationnel prioritaire."))
-    signals[seq_len(min(nrow(signals), 30)), .(
-      Catégorie = categorie,
-      Dossier = dossier,
-      PID = pid,
-      Signal = signal,
-      Détail = detail,
-      Sévérité = severite
-    )]
-  }, striped = TRUE)
+  open_dossier_modal <- function(dossier = NULL) {
+    dossier_modal_dossier_id(if (is.null(dossier)) NULL else dossier$id[[1]])
+    shiny::showModal(dossier_modal_ui(dossier))
+  }
 
-  output$health_scores_table <- shiny::renderTable({
-    refresh()
-    scores <- dossier_health_scores(conn)
-    if (nrow(scores) == 0) return(data.frame(Message = "Aucun dossier."))
-    scores[, .(
-      Dossier = dossier,
-      Santé = score_sante,
-      Urgence = score_urgence,
-      Signaux = signaux,
-      Hautes = hautes,
-      État = etat
-    )]
-  }, striped = TRUE)
+  shiny::observeEvent(input$open_dossier_modal, {
+    open_dossier_modal()
+  }, ignoreInit = TRUE)
 
-  output$portfolio_indicators_table <- shiny::renderTable({
-    refresh()
-    out <- portfolio_indicators(conn)
-    if (nrow(out) == 0) return(data.frame(Message = "Aucun dossier."))
-    out[, .(
-      Axe = axe,
-      Indicateur = indicateur,
-      Valeur = valeur,
-      Détail = detail,
-      Sévérité = severite
-    )]
-  }, striped = TRUE)
-
-  output$project_overview_table <- shiny::renderTable({
-    refresh()
-    overview <- project_overview(conn)
-    if (nrow(overview) == 0) return(data.frame(Message = "Aucun projet REDCap rattaché."))
-    overview[, .(
-      Dossier = dossier,
-      PID = pid,
-      Phase = phase,
-      Records = records,
-      Utilisateurs = utilisateurs,
-      Rôles = roles,
-      Formulaires = formulaires,
-      `Incl. 30 j` = inclusions_30j,
-      `Rythme /j` = rythme_30j,
-      `Logs 30 j` = evenements_30j
-    )]
-  }, striped = TRUE)
-
-  output$overview_records_plot <- shiny::renderPlot({
-    refresh()
-    overview <- project_overview(conn)
-    if (nrow(overview) == 0 || sum(overview$records, na.rm = TRUE) == 0) {
-      return(empty_plot("Aucun record synchronisé"))
+  shiny::observeEvent(input$dossier_clicked, {
+    dossier <- tryCatch(get_dossier(conn, input$dossier_clicked), error = function(err) err)
+    if (inherits(dossier, "error")) {
+      shiny::showNotification(conditionMessage(dossier), type = "error")
+      return(invisible(FALSE))
     }
-    chart_par(c(5, 4, 2, 1))
-    labels <- paste0("PID ", overview$pid)
-    graphics::barplot(
-      height = overview$records,
-      names.arg = labels,
-      col = "#9D8FC7",
-      border = NA,
-      las = 2,
-      ylab = "Records",
-      main = ""
-    )
-    graphics::grid(nx = NA, ny = NULL, col = "#283043")
-  })
+    open_dossier_modal(dossier)
+  }, ignoreInit = TRUE)
 
-  output$action_queue <- shiny::renderTable({
-    refresh()
-    out <- list_action_queue(conn)
-    if (nrow(out) == 0) return(data.frame(Message = "Aucune action prioritaire."))
-    out[, .(Catégorie = categorie, Dossier = dossier, Signal = signal, Échéance = echeance, Sévérité = severite)]
-  }, striped = TRUE, bordered = FALSE)
-
-  shiny::observeEvent(input$create_dossier, {
+  shiny::observeEvent(input$save_dossier_modal, {
     shiny::req(input$dossier_title)
-    create_dossier(
-      conn,
-      title = input$dossier_title,
-      project_type = input$project_type,
-      personal_data = input$personal_data,
-      multicenter = input$multicenter,
-      requires_cpp = input$requires_cpp,
-      requires_ansm = input$requires_ansm,
-      pilotage_status = input$pilotage_status,
-      priority = input$priority
-    )
-    shiny::showNotification("Dossier créé.", type = "message")
+    dossier_id <- dossier_modal_dossier_id()
+    result <- tryCatch({
+      if (is.null(dossier_id)) {
+        create_dossier(
+          conn,
+          title = input$dossier_title,
+          project_type = input$project_type,
+          personal_data = input$personal_data,
+          multicenter = input$multicenter,
+          requires_cpp = input$requires_cpp,
+          requires_ansm = input$requires_ansm,
+          pilotage_status = input$pilotage_status,
+          priority = input$priority
+        )
+      } else {
+        update_dossier(
+          conn,
+          dossier_id = dossier_id,
+          title = input$dossier_title,
+          project_type = input$project_type,
+          personal_data = input$personal_data,
+          multicenter = input$multicenter,
+          requires_cpp = input$requires_cpp,
+          requires_ansm = input$requires_ansm,
+          pilotage_status = input$pilotage_status,
+          priority = input$priority
+        )
+        update_dossier_redcap_phase(conn, dossier_id, input$dossier_phase)
+      }
+    }, error = function(err) err)
+    if (inherits(result, "error")) {
+      shiny::showNotification(conditionMessage(result), type = "error")
+      return(invisible(FALSE))
+    }
+    shiny::removeModal()
+    dossier_modal_dossier_id(NULL)
+    shiny::showNotification(if (is.null(dossier_id)) "Dossier créé." else "Dossier modifié.", type = "message")
     bump()
-  })
+  }, ignoreInit = TRUE)
 
   shiny::observeEvent(input$attach_pid, {
-    shiny::req(input$pid_dossier_id, input$pid)
-    attach_redcap_project(
-      conn,
-      dossier_id = as.integer(input$pid_dossier_id),
-      pid = input$pid,
-      redcap_url = "",
-      phase = input$phase,
-      is_inclusion_source = input$is_source,
-      api_endpoint_key = "redcap_api_endpoint",
-      token_key_name = make_redcap_token_key_name(input$pid)
-    )
+    dossier_id <- dossier_modal_dossier_id()
+    shiny::req(!is.null(dossier_id), input$new_pid)
+    result <- tryCatch({
+      token <- trimws(as.character(input$new_project_api_token %||% ""))
+      pid <- trimws(as.character(input$new_pid %||% ""))
+      date_field <- trimws(as.character(input$new_date_field %||% ""))
+      inclusion_condition <- trimws(as.character(input$new_inclusion_condition %||% ""))
+      if (nzchar(inclusion_condition) && !nzchar(date_field)) {
+        stop("Champ date d'inclusion requis pour enregistrer une condition.", call. = FALSE)
+      }
+      token_key <- make_redcap_token_key_name(pid)
+      if (nzchar(token)) store_redcap_token(token_key, token)
+      existing_projects <- list_dossier_redcap_projects(conn, dossier_id)
+      project_id <- attach_redcap_project(
+        conn,
+        dossier_id = as.integer(dossier_id),
+        pid = pid,
+        redcap_url = "",
+        phase = input$dossier_phase %||% dossier_redcap_phase(conn, dossier_id),
+        is_inclusion_source = nrow(existing_projects) == 0,
+        api_endpoint_key = "redcap_api_endpoint",
+        token_key_name = token_key
+      )
+      if (nzchar(date_field)) {
+        save_project_inclusion_rule(conn, dossier_id, project_id, date_field, inclusion_condition)
+      }
+      project_id
+    }, error = function(err) err)
+    if (inherits(result, "error")) {
+      shiny::showNotification(conditionMessage(result), type = "error")
+      return(invisible(FALSE))
+    }
     shiny::showNotification("PID rattaché.", type = "message")
     bump()
-  })
+    open_dossier_modal(get_dossier(conn, dossier_id))
+  }, ignoreInit = TRUE)
+
+  shiny::observeEvent(input$pid_card_action, {
+    action <- input$pid_card_action$action %||% ""
+    redcap_project_id <- suppressWarnings(as.integer(input$pid_card_action$id %||% NA_integer_))
+    dossier_id <- dossier_modal_dossier_id()
+    shiny::req(!is.null(dossier_id), !is.na(redcap_project_id))
+
+    if (identical(action, "delete")) {
+      project <- tryCatch(get_redcap_project(conn, dossier_id, redcap_project_id), error = function(err) err)
+      if (inherits(project, "error")) {
+        shiny::showNotification(conditionMessage(project), type = "error")
+        return(invisible(FALSE))
+      }
+      pending_delete_redcap_project_id(redcap_project_id)
+      shiny::showModal(shiny::modalDialog(
+        title = "Confirmer la suppression du PID",
+        shiny::tags$p(shiny::strong(paste0("PID ", project$pid[[1]]))),
+        shiny::tags$p("Cette action supprimera ce PID REDCap et les données locales associées."),
+        shiny::tags$p("Le token du trousseau macOS ne sera pas supprimé."),
+        footer = shiny::tagList(
+          shiny::modalButton("Annuler"),
+          shiny::actionButton("confirm_delete_redcap_project", "Supprimer le PID", class = "btn-danger")
+        ),
+        easyClose = TRUE
+      ))
+      return(invisible(TRUE))
+    }
+
+    if (identical(action, "save")) {
+      result <- tryCatch({
+        project <- get_redcap_project(conn, dossier_id, redcap_project_id)
+        token <- trimws(as.character(input[[pid_field_id("pid_token", redcap_project_id)]] %||% ""))
+        date_field <- trimws(as.character(input[[pid_field_id("pid_date_field", redcap_project_id)]] %||% ""))
+        inclusion_condition <- trimws(as.character(input[[pid_field_id("pid_condition", redcap_project_id)]] %||% ""))
+        if (nzchar(inclusion_condition) && !nzchar(date_field)) {
+          stop("Champ date d'inclusion requis pour enregistrer une condition.", call. = FALSE)
+        }
+        if (nzchar(token)) {
+          token_key <- project$token_key_name[[1]] %||% ""
+          if (!nzchar(trimws(token_key))) token_key <- make_redcap_token_key_name(project$pid[[1]])
+          store_redcap_token(token_key, token)
+          update_redcap_project_token_key(conn, dossier_id, redcap_project_id, token_key)
+        }
+        save_project_inclusion_rule(conn, dossier_id, redcap_project_id, date_field, inclusion_condition)
+      }, error = function(err) err)
+      if (inherits(result, "error")) {
+        shiny::showNotification(conditionMessage(result), type = "error")
+        return(invisible(FALSE))
+      }
+      shiny::showNotification("PID mis à jour.", type = "message")
+      bump()
+      open_dossier_modal(get_dossier(conn, dossier_id))
+    }
+  }, ignoreInit = TRUE)
 
   shiny::observeEvent(input$save_inclusion_rule, {
     shiny::req(input$rule_project_id, input$date_field)
@@ -770,15 +828,16 @@ app_server <- function(input, output, session) {
 
   output$delete_dossier_summary <- shiny::renderUI({
     refresh()
-    if (is.null(input$delete_dossier_id) || !nzchar(input$delete_dossier_id)) {
+    dossier_id <- dossier_modal_dossier_id()
+    if (is.null(dossier_id)) {
       return(shiny::div(class = "status-line", "Aucun dossier sélectionné."))
     }
     current_dossiers <- dossiers()
-    if (!as.integer(input$delete_dossier_id) %in% current_dossiers$id) {
+    if (!as.integer(dossier_id) %in% current_dossiers$id) {
       return(shiny::div(class = "status-line", "Aucun dossier sélectionné."))
     }
     summary <- tryCatch(
-      dossier_delete_summary(conn, as.integer(input$delete_dossier_id)),
+      dossier_delete_summary(conn, as.integer(dossier_id)),
       error = function(err) NULL
     )
     if (is.null(summary)) return(shiny::div(class = "status-line status-warn", "Dossier introuvable."))
@@ -796,8 +855,9 @@ app_server <- function(input, output, session) {
   })
 
   shiny::observeEvent(input$request_delete_dossier, {
-    shiny::req(input$delete_dossier_id)
-    summary <- dossier_delete_summary(conn, as.integer(input$delete_dossier_id))
+    dossier_id <- dossier_modal_dossier_id()
+    shiny::req(!is.null(dossier_id))
+    summary <- dossier_delete_summary(conn, as.integer(dossier_id))
     pending_delete_dossier_id(summary$id)
     shiny::showModal(shiny::modalDialog(
       title = "Confirmer la suppression",
@@ -831,26 +891,30 @@ app_server <- function(input, output, session) {
     bump()
   }, ignoreInit = TRUE)
 
-  output$dossiers_table <- shiny::renderTable({
-    refresh()
-    d <- dossiers()
-    if (nrow(d) == 0) return(data.frame(Message = "Aucun dossier."))
-    d[, .(
-      ID = id,
-      Titre = title,
-      Type = project_type,
-      État = label_from_named(PILOTAGE_STATUSES, pilotage_status),
-      Priorité = priority
-    )]
-  }, striped = TRUE)
+  shiny::observeEvent(input$confirm_delete_redcap_project, {
+    dossier_id <- dossier_modal_dossier_id()
+    redcap_project_id <- pending_delete_redcap_project_id()
+    shiny::req(!is.null(dossier_id), !is.null(redcap_project_id))
+    result <- tryCatch(delete_redcap_project(conn, dossier_id, redcap_project_id), error = function(err) err)
+    pending_delete_redcap_project_id(NULL)
+    if (inherits(result, "error")) {
+      shiny::removeModal()
+      shiny::showNotification(conditionMessage(result), type = "error")
+      return(invisible(FALSE))
+    }
+    shiny::showNotification(paste0("PID supprimé: ", result$pid[[1]], "."), type = "message")
+    bump()
+    open_dossier_modal(get_dossier(conn, dossier_id))
+  }, ignoreInit = TRUE)
 
-  selected_dossier_id <- shiny::reactive({
-    shiny::req(input$selected_dossier)
-    as.integer(input$selected_dossier)
+  output$dossiers_table <- DT::renderDT({
+    refresh()
+    dossier_registry_dt(dossiers())
   })
 
   output$dossier_header <- shiny::renderUI({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
+    id <- ctx$dossier_id
     d <- dossiers()
     d <- d[d[["id"]] == id]
     if (nrow(d) == 0) return(NULL)
@@ -858,20 +922,35 @@ app_server <- function(input, output, session) {
       class = "dossier-heading",
       shiny::h2(d$title[[1]]),
       shiny::span(class = "badge", label_from_named(PILOTAGE_STATUSES, d$pilotage_status[[1]])),
-      shiny::span(class = "badge", d$project_type[[1]])
+      shiny::span(class = "badge", d$project_type[[1]]),
+      shiny::span(class = "badge", ctx$label)
     )
   })
 
-  output$dossier_indicator_cards <- shiny::renderUI({
-    id <- selected_dossier_id()
+  output$selected_project_filter <- shiny::renderUI({
     refresh()
-    metric_cards(dossier_indicator_cards(conn, id))
+    dossier_id <- selected_dossier_id()
+    p <- data.table::as.data.table(DBI::dbGetQuery(
+      conn,
+      "SELECT id, pid FROM redcap_projects WHERE dossier_id = ? ORDER BY pid",
+      params = list(dossier_id)
+    ))
+    choices <- if (nrow(p) == 0) c("Tous" = "") else c("Tous" = "", stats::setNames(as.character(p$id), paste0("PID ", p$pid)))
+    current <- shiny::isolate(as.character(input$selected_project_id %||% ""))
+    selected <- if (nzchar(current) && current %in% unname(choices)) current else ""
+    shiny::selectInput("selected_project_id", "Projet REDCap", choices = choices, selected = selected, selectize = FALSE)
+  })
+
+  output$dossier_indicator_cards <- shiny::renderUI({
+    ctx <- selected_context()
+    refresh()
+    metric_cards(dossier_detail_indicator_cards(conn, ctx))
   })
 
   output$dossier_operational_summary_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- dossier_operational_summary(conn, id)
+    out <- dossier_detail_operational_summary(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun résumé opérationnel."))
     out[, .(
       Axe = axe,
@@ -882,9 +961,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$dossier_readiness_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- dossier_readiness_summary(conn, id)
+    out <- dossier_detail_readiness_summary(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun indicateur de readiness."))
     out[, .(
       Axe = axe,
@@ -895,10 +974,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$dossier_operational_signals_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    signals <- operational_signals(conn)
-    signals <- signals[signals[["dossier_id"]] == id]
+    signals <- dossier_detail_operational_signals(conn, ctx)
     if (nrow(signals) == 0) return(data.frame(Message = "Aucun signal prioritaire pour ce dossier."))
     signals[, .(
       Catégorie = categorie,
@@ -910,22 +988,32 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$roadmap_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- data.table::as.data.table(DBI::dbGetQuery(
-      conn,
-      "SELECT task_group, title, owner, external_dependency, due_date, status
-       FROM roadmap_tasks WHERE dossier_id = ? ORDER BY due_date, id",
-      params = list(id)
-    ))
+    out <- dossier_detail_roadmap_tasks(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucune tâche."))
-    out[, .(Groupe = task_group, Tâche = title, Responsable = owner, Dépendance = external_dependency, Échéance = due_date, Statut = status)]
+    out[is.na(task_code) | !nzchar(task_code), task_code := paste0("T-", sprintf("%03d", seq_len(.N)))]
+    out[is.na(pid), pid := ""]
+    out[, created_date := as.character(as.Date(substr(created_at, 1, 10)))]
+    out[is.na(created_date), created_date := ""]
+    out[, .(
+      ID = task_code,
+      PID = pid,
+      Groupe = label_from_named(TASK_GROUPS, vapply(task_group, normalize_task_group, character(1))),
+      Tâche = title,
+      Responsable = owner,
+      Dépendance = external_dependency,
+      Importance = label_from_named(TASK_IMPORTANCE, importance),
+      `Créée le` = created_date,
+      Échéance = due_date,
+      Statut = label_from_named(TASK_STATUSES, status)
+    )]
   }, striped = TRUE)
 
   output$dossier_sources_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- dossier_sync_diagnostics(conn, dossier_id = id)
+    out <- dossier_detail_sync_diagnostics(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun PID rattaché à ce dossier."))
     out[, .(
       PID = pid,
@@ -935,7 +1023,8 @@ app_server <- function(input, output, session) {
       Champs = metadata_rows,
       Formulaires = form_rows,
       Utilisateurs = user_rows,
-      Records = record_metric_rows,
+      Enregistrements = total_records,
+      `Snapshots records` = record_metric_rows,
       Logs = log_rows,
       `API OK` = api_ok,
       Refus = api_refuse,
@@ -945,9 +1034,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$projects_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- filter_dossier_rows(projects(), id)
+    out <- dossier_detail_projects(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun PID rattaché."))
     out[, .(
       PID = pid,
@@ -959,15 +1048,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$inclusion_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- data.table::as.data.table(DBI::dbGetQuery(
-      conn,
-      "SELECT snapshot_date, included_count, included_7_days, included_30_days,
-              daily_rate_30_days, last_inclusion_date, records_evaluated, source
-       FROM inclusion_snapshots WHERE dossier_id = ? ORDER BY snapshot_date DESC, id DESC LIMIT 10",
-      params = list(id)
-    ))
+    out <- dossier_detail_inclusion_snapshots(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun agrégat d'inclusion."))
     out[, .(
       Date = snapshot_date,
@@ -982,16 +1065,16 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$inclusion_velocity_plot <- shiny::renderPlot({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    history <- inclusion_history(conn, id)
+    history <- dossier_detail_inclusion_history(conn, ctx)
     if (nrow(history) == 0) return(empty_plot("Aucune règle d'inclusion synchronisée"))
     latest <- history[nrow(history)]
     values <- c("7 jours" = latest$included_7_days %||% 0, "30 jours" = latest$included_30_days %||% 0)
     chart_par(c(5, 4, 2, 1))
     graphics::barplot(
       height = values,
-      col = c("#9D8FC7", "#F2C94C"),
+      col = c(ui_colors$lavender, ui_colors$yellow),
       border = NA,
       ylab = "Inclusions",
       ylim = c(0, max(values, 1, na.rm = TRUE) * 1.25)
@@ -1000,16 +1083,16 @@ app_server <- function(input, output, session) {
       paste0("Rythme 30 j: ", format(latest$daily_rate_30_days %||% 0, decimal.mark = ",", nsmall = 2), " inclusion/j"),
       side = 3,
       line = .2,
-      col = "#CAD0DF",
+      col = ui_colors$soft,
       cex = .9
     )
-    graphics::grid(nx = NA, ny = NULL, col = "#283043")
+    graphics::grid(nx = NA, ny = NULL, col = ui_colors$grid)
   })
 
   output$inclusion_history_plot <- shiny::renderPlot({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    history <- inclusion_history(conn, id)
+    history <- dossier_detail_inclusion_history(conn, ctx)
     if (nrow(history) == 0) return(empty_plot("Aucun historique d'inclusion"))
     chart_par(c(5, 4, 2, 1))
     graphics::plot(
@@ -1017,131 +1100,27 @@ app_server <- function(input, output, session) {
       history$included_count,
       type = "b",
       pch = 19,
-      col = "#F2C94C",
+      col = ui_colors$yellow,
       lwd = 2,
       xlab = "Date du snapshot",
       ylab = "Inclusions cumulées"
     )
-    graphics::grid(col = "#283043")
-  })
-
-  output$recording_cards <- shiny::renderUI({
-    id <- selected_dossier_id()
-    refresh()
-    metric_cards(dossier_recording_cards(conn, id))
-  })
-
-  output$download_records_export <- shiny::downloadHandler(
-    filename = function() {
-      project_id <- suppressWarnings(as.integer(input$record_export_project_id %||% NA_integer_))
-      p <- projects()
-      p <- p[p[["id"]] == project_id]
-      pid <- if (nrow(p) == 1) p$pid[[1]] else "pid"
-      paste0("redcap-enregistrements-", export_slug(pid), "-", format(Sys.Date(), "%Y%m%d"), ".zip")
-    },
-    content = function(file) {
-      shiny::req(input$record_export_project_id)
-      write_records_export_zip(
-        conn,
-        as.integer(input$record_export_project_id),
-        file,
-        arms = input$record_export_arms,
-        events = input$record_export_events,
-        forms = input$record_export_forms,
-        filter_logic = input$record_export_filter_logic
-      )
-    },
-    contentType = "application/zip"
-  )
-
-  output$form_status_table <- shiny::renderTable({
-    id <- selected_dossier_id()
-    refresh()
-    out <- form_status_summary(conn, id)
-    if (nrow(out) == 0) return(data.frame(Message = "Aucun statut de formulaire synchronisé."))
-    out
-  }, striped = TRUE)
-
-  output$recording_timeline_plot <- shiny::renderPlot({
-    id <- selected_dossier_id()
-    refresh()
-    timeline <- recording_timeline(conn, id)
-    if (nrow(timeline) == 0) return(empty_plot("Aucune date d'inclusion ou de complétion"))
-    ymax <- max(timeline$inclusions, timeline$completions, 1, na.rm = TRUE)
-    chart_par(c(5, 4, 2, 1))
-    graphics::plot(
-      timeline$date,
-      timeline$inclusions,
-      type = "h",
-      lwd = 6,
-      lend = "butt",
-      col = "#9D8FC7",
-      xlab = "Date",
-      ylab = "Événements",
-      ylim = c(0, ymax * 1.25)
-    )
-    graphics::lines(timeline$date, timeline$completions, type = "b", pch = 19, lwd = 2, col = "#F2C94C")
-    graphics::legend(
-      "topleft",
-      legend = c("Inclusions", "Complétions"),
-      col = c("#9D8FC7", "#F2C94C"),
-      lty = c(1, 1),
-      pch = c(NA, 19),
-      bty = "n",
-      text.col = "#CAD0DF"
-    )
-    graphics::grid(col = "#283043")
-  })
-
-  output$form_lock_trend_plot <- shiny::renderPlot({
-    id <- selected_dossier_id()
-    refresh()
-    trend <- form_lock_trend(conn, id)
-    if (nrow(trend) == 0) return(empty_plot("Aucun verrouillage détecté dans les logs"))
-    daily <- trend[, .(
-      verrouillages = sum(verrouillages, na.rm = TRUE),
-      deverrouillages = sum(deverrouillages, na.rm = TRUE)
-    ), by = date][order(date)]
-    ymax <- max(daily$verrouillages, daily$deverrouillages, 1, na.rm = TRUE)
-    chart_par(c(5, 4, 2, 1))
-    graphics::plot(
-      daily$date,
-      daily$verrouillages,
-      type = "b",
-      pch = 19,
-      lwd = 2,
-      col = "#C08BAE",
-      xlab = "Date",
-      ylab = "Événements",
-      ylim = c(0, ymax * 1.25)
-    )
-    graphics::lines(daily$date, daily$deverrouillages, type = "b", pch = 17, lwd = 2, col = "#9D8FC7")
-    graphics::legend(
-      "topleft",
-      legend = c("Verrouillages", "Déverrouillages"),
-      col = c("#C08BAE", "#9D8FC7"),
-      lty = 1,
-      pch = c(19, 17),
-      bty = "n",
-      text.col = "#CAD0DF"
-    )
-    graphics::grid(col = "#283043")
+    graphics::grid(col = ui_colors$grid)
   })
 
   output$quality_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- latest_quality_snapshots(conn)
-    out <- filter_dossier_rows(out, id)
+    out <- local_registry_quality_snapshots(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun agrégat qualité."))
     out[, .(PID = pid, Date = snapshot_date, Règles = rule_count, Anomalies = active_errors, Nouvelles = new_errors, Résolues = resolved_errors)]
   }, striped = TRUE)
 
   output$project_structure_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    info <- latest_project_info_snapshots(conn)
-    forms <- latest_form_snapshots(conn)
+    info <- local_registry_project_info_snapshots(conn, ctx)
+    forms <- local_registry_form_snapshots(conn, ctx)
     dags <- data.table::as.data.table(DBI::dbGetQuery(
       conn,
       "SELECT d.redcap_project_id, p.dossier_id, COUNT(*) AS dag_count_snapshot
@@ -1149,9 +1128,8 @@ app_server <- function(input, output, session) {
        JOIN redcap_projects p ON p.id = d.redcap_project_id
        GROUP BY d.redcap_project_id, p.dossier_id"
     ))
-    info <- filter_dossier_rows(info, id)
     if (nrow(info) == 0) return(data.frame(Message = "Aucune information projet synchronisée."))
-    forms <- filter_dossier_rows(forms, id)
+    dags <- local_registry_view_rows(ctx, dags)
     forms_summary <- forms[, .(
       formulaires = data.table::uniqueN(form_name),
       champs = sum(field_count, na.rm = TRUE),
@@ -1175,105 +1153,17 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$structure_indicators_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- structure_indicators(conn, id)
+    out <- dossier_detail_structure_indicators(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun dictionnaire REDCap synchronisé."))
     out
   }, striped = TRUE)
 
-  output$dictionary_cards <- shiny::renderUI({
-    id <- selected_dossier_id()
-    refresh()
-    metric_cards(dossier_dictionary_cards(conn, id))
-  })
-
-  output$download_dictionary_csv <- shiny::downloadHandler(
-    filename = function() {
-      id <- selected_dossier_id()
-      dossier <- DBI::dbGetQuery(conn, "SELECT title FROM dossiers WHERE id = ?", params = list(as.integer(id)))
-      title <- if (nrow(dossier) == 1) dossier$title[[1]] else "dossier"
-      paste0("redcap-dictionnaire-", export_slug(title), "-", format(Sys.Date(), "%Y%m%d"), ".zip")
-    },
-    content = function(file) {
-      id <- selected_dossier_id()
-      write_dictionary_export_zip(conn, id, file)
-    },
-    contentType = "application/zip"
-  )
-
-  output$data_dictionary_table <- DT::renderDT({
-    id <- selected_dossier_id()
-    refresh()
-    fields <- dossier_data_dictionary(conn, id)
-    if (nrow(fields) == 0) fields <- data.frame(Message = "Aucun dictionnaire REDCap synchronisé.")
-    options <- list(
-      pageLength = 15,
-      autoWidth = TRUE,
-      scrollX = TRUE,
-      dom = "tip"
-    )
-    class_col <- match("Classe", names(fields))
-    if (!is.na(class_col)) {
-      options$columnDefs <- list(list(targets = class_col - 1L, visible = FALSE, searchable = FALSE))
-      options$rowCallback <- DT::JS(
-        "function(row, data) {
-          var cls = data[data.length - 1];
-          if (cls) { $(row).addClass('dict-row').addClass(cls); }
-        }"
-      )
-    }
-    DT::datatable(
-      fields,
-      rownames = FALSE,
-      filter = "top",
-      escape = FALSE,
-      class = "compact stripe dict-data-table",
-      options = options
-    )
-  })
-
-  output$event_dictionary_table <- DT::renderDT({
-    id <- selected_dossier_id()
-    refresh()
-    events <- dossier_event_dictionary(conn, id)
-    if (nrow(events) == 0) events <- data.frame(Message = "Aucun événement synchronisé.")
-    DT::datatable(
-      events,
-      rownames = FALSE,
-      filter = "top",
-      options = list(
-        pageLength = 10,
-        autoWidth = TRUE,
-        scrollX = TRUE,
-        dom = "tip"
-      )
-    )
-  })
-
-  output$arm_dictionary_table <- DT::renderDT({
-    id <- selected_dossier_id()
-    refresh()
-    arms <- dossier_arm_dictionary(conn, id)
-    if (nrow(arms) == 0) arms <- data.frame(Message = "Aucun bras synchronisé.")
-    DT::datatable(
-      arms,
-      rownames = FALSE,
-      filter = "top",
-      options = list(
-        pageLength = 10,
-        autoWidth = TRUE,
-        scrollX = TRUE,
-        dom = "tip"
-      )
-    )
-  })
-
   output$users_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    users <- latest_user_snapshots(conn)
-    users <- filter_dossier_rows(users, id)
+    users <- local_registry_user_snapshots(conn, ctx)
     if (nrow(users) == 0) return(data.frame(Message = "Aucun utilisateur synchronisé."))
     users[, .(
       PID = pid,
@@ -1288,9 +1178,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$users_directory_table <- DT::renderDT({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    users <- dossier_user_directory(conn, id)
+    users <- dossier_detail_user_directory(conn, ctx)
     if (nrow(users) == 0) users <- data.frame(Message = "Aucun utilisateur synchronisé.")
     DT::datatable(
       users,
@@ -1298,17 +1188,18 @@ app_server <- function(input, output, session) {
       filter = "top",
       options = list(
         pageLength = 10,
+        lengthMenu = list(c(10, 25, 50, 100, -1), c("10", "25", "50", "100", "Tous")),
         autoWidth = TRUE,
         scrollX = TRUE,
-        dom = "tip"
+        dom = "lfrtip"
       )
     )
   })
 
   output$user_activity_summary_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    users <- dossier_user_directory(conn, id)
+    users <- dossier_detail_user_directory(conn, ctx)
     if (nrow(users) == 0) return(data.frame(Message = "Aucune activité utilisateur agrégée."))
     users[, .(
       Utilisateur,
@@ -1323,9 +1214,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$user_login_activity_plot <- shiny::renderPlot({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    activity <- user_activity_timeline(conn, id)
+    activity <- dossier_detail_user_activity_timeline(conn, ctx)
     if (nrow(activity) == 0) return(empty_plot("Aucune activité utilisateur datée"))
     totals <- activity[, .(total = sum(activite + connexions, na.rm = TRUE)), by = username][order(-total)]
     keep <- head(totals$username, 5)
@@ -1335,7 +1226,7 @@ app_server <- function(input, output, session) {
     chart_par(c(5, 4, 2, 1))
     dates <- as.Date(wide$date)
     values <- as.matrix(wide[, -1, with = FALSE])
-    colors <- c("#F2C94C", "#9D8FC7", "#C08BAE", "#6A76B9", "#FFD6B8")[seq_len(ncol(values))]
+    colors <- c(ui_colors$yellow, ui_colors$lavender, ui_colors$rose, ui_colors$blue, ui_colors$peach)[seq_len(ncol(values))]
     xlim <- range(dates, na.rm = TRUE)
     if (identical(xlim[[1]], xlim[[2]])) xlim <- xlim + c(-1, 1)
     graphics::plot(
@@ -1348,14 +1239,14 @@ app_server <- function(input, output, session) {
     for (i in seq_len(ncol(values))) {
       graphics::lines(dates, values[, i], type = "b", pch = 19, lty = 1, lwd = 2, col = colors[[i]])
     }
-    graphics::legend("topleft", legend = colnames(values), col = colors, lty = 1, lwd = 2, bty = "n", text.col = "#CAD0DF")
-    graphics::grid(col = "#283043")
+    graphics::legend("topleft", legend = colnames(values), col = colors, lty = 1, lwd = 2, bty = "n", text.col = ui_colors$soft)
+    graphics::grid(col = ui_colors$grid)
   })
 
   output$user_inclusion_plot <- shiny::renderPlot({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    inclusions <- user_inclusion_timeline(conn, id)
+    inclusions <- dossier_detail_user_inclusion_timeline(conn, ctx)
     if (nrow(inclusions) == 0) return(empty_plot("Aucune création d'enregistrement détectée"))
     totals <- inclusions[, .(total = sum(inclusions, na.rm = TRUE)), by = username][order(-total)]
     keep <- head(totals$username, 5)
@@ -1365,7 +1256,7 @@ app_server <- function(input, output, session) {
     chart_par(c(5, 4, 2, 1))
     dates <- as.Date(wide$date)
     values <- as.matrix(wide[, -1, with = FALSE])
-    colors <- c("#F2C94C", "#9D8FC7", "#C08BAE", "#6A76B9", "#FFD6B8")[seq_len(ncol(values))]
+    colors <- c(ui_colors$yellow, ui_colors$lavender, ui_colors$rose, ui_colors$blue, ui_colors$peach)[seq_len(ncol(values))]
     xlim <- range(dates, na.rm = TRUE)
     if (identical(xlim[[1]], xlim[[2]])) xlim <- xlim + c(-1, 1)
     graphics::plot(
@@ -1378,15 +1269,14 @@ app_server <- function(input, output, session) {
     for (i in seq_len(ncol(values))) {
       graphics::lines(dates, values[, i], type = "b", pch = 19, lty = 1, lwd = 2, col = colors[[i]])
     }
-    graphics::legend("topleft", legend = colnames(values), col = colors, lty = 1, lwd = 2, pch = 19, bty = "n", text.col = "#CAD0DF")
-    graphics::grid(col = "#283043")
+    graphics::legend("topleft", legend = colnames(values), col = colors, lty = 1, lwd = 2, pch = 19, bty = "n", text.col = ui_colors$soft)
+    graphics::grid(col = ui_colors$grid)
   })
 
   output$records_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    records <- latest_record_metric_snapshots(conn)
-    records <- filter_dossier_rows(records, id)
+    records <- local_registry_record_metric_snapshots(conn, ctx)
     if (nrow(records) == 0) return(data.frame(Message = "Aucun indicateur de records synchronisé."))
     records[, .(
       PID = pid,
@@ -1400,10 +1290,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$logs_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    logs <- latest_log_activity_snapshots(conn)
-    logs <- filter_dossier_rows(logs, id)
+    logs <- local_registry_log_activity_snapshots(conn, ctx)
     if (nrow(logs) == 0) return(data.frame(Message = "Aucun log synchronisé."))
     logs[, .(
       PID = pid,
@@ -1418,9 +1307,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$access_security_summary_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- access_security_summary(conn, id)
+    out <- dossier_detail_access_security_summary(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun utilisateur synchronisé."))
     out[, .(
       Indicateur = indicateur,
@@ -1431,9 +1320,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$audit_governance_summary_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    out <- audit_governance_summary(conn, id)
+    out <- dossier_detail_audit_governance_summary(conn, ctx)
     if (nrow(out) == 0) return(data.frame(Message = "Aucun indicateur d'audit."))
     out[, .(
       Indicateur = indicateur,
@@ -1444,27 +1333,30 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$forms_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    forms <- latest_form_snapshots(conn)
-    forms <- filter_dossier_rows(forms, id)
+    forms <- local_registry_form_snapshots(conn, ctx)
     if (nrow(forms) == 0) return(data.frame(Message = "Aucun formulaire synchronisé."))
+    completion_icon <- data.table::fifelse(
+      is.na(forms$pct_complete), "",
+      data.table::fifelse(forms$pct_complete >= 80, "🟢 ", data.table::fifelse(forms$pct_complete >= 50, "🟠 ", "🔴 "))
+    )
     forms[, .(
       PID = pid,
       Formulaire = form_name,
       Champs = field_count,
       Obligatoires = required_count,
       Fichiers = file_field_count,
-      Répété = ifelse(is_repeating == 1, "Oui", "Non"),
-      Complétion = pct_complete,
+      Répété = ifelse(is_repeating == 1, "🔁 Répété", "Standard"),
+      Complétion = paste0(completion_icon, ifelse(is.na(pct_complete), "NA", paste0(pct_complete, " %"))),
       `Avec données` = records_with_data
     )]
   }, striped = TRUE)
 
   output$forms_completion_plot <- shiny::renderPlot({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    forms <- forms_completion(conn, id)
+    forms <- dossier_detail_forms_completion(conn, ctx)
     if (nrow(forms) == 0) return(empty_plot("Aucun formulaire synchronisé"))
     forms <- forms[seq_len(min(nrow(forms), 15))]
     values <- forms$completion_display
@@ -1473,20 +1365,20 @@ app_server <- function(input, output, session) {
     graphics::barplot(
       height = values,
       names.arg = names(values),
-      col = ifelse(values < 50, "#C08BAE", "#9D8FC7"),
+      col = ifelse(values < 50, ui_colors$rose, ui_colors$lavender),
       border = NA,
       las = 2,
       ylim = c(0, 100),
       ylab = "% complété"
     )
-    graphics::abline(h = 50, col = "#F2C94C", lty = 2)
-    graphics::grid(nx = NA, ny = NULL, col = "#283043")
+    graphics::abline(h = 50, col = ui_colors$yellow, lty = 2)
+    graphics::grid(nx = NA, ny = NULL, col = ui_colors$grid)
   })
 
   output$roles_summary_table <- shiny::renderTable({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    roles <- users_by_role(conn, id)
+    roles <- dossier_detail_users_by_role(conn, ctx)
     if (nrow(roles) == 0) return(data.frame(Message = "Aucun utilisateur synchronisé."))
     roles[, .(
       Rôle = role_display,
@@ -1497,9 +1389,9 @@ app_server <- function(input, output, session) {
   }, striped = TRUE)
 
   output$users_by_role_plot <- shiny::renderPlot({
-    id <- selected_dossier_id()
+    ctx <- selected_context()
     refresh()
-    roles <- users_by_role(conn, id)
+    roles <- dossier_detail_users_by_role(conn, ctx)
     if (nrow(roles) == 0) return(empty_plot("Aucun utilisateur synchronisé"))
     values <- roles$utilisateurs
     names(values) <- roles$role_display
@@ -1507,12 +1399,12 @@ app_server <- function(input, output, session) {
     graphics::barplot(
       height = values,
       names.arg = names(values),
-      col = "#9D8FC7",
+      col = ui_colors$lavender,
       border = NA,
       las = 2,
       ylab = "Utilisateurs"
     )
-    graphics::grid(nx = NA, ny = NULL, col = "#283043")
+    graphics::grid(nx = NA, ny = NULL, col = ui_colors$grid)
   })
 
   shiny::observeEvent(input$import_quality, {
@@ -1602,7 +1494,8 @@ app_server <- function(input, output, session) {
       Champs = metadata_rows,
       Formulaires = form_rows,
       Utilisateurs = user_rows,
-      Records = record_metric_rows,
+      Enregistrements = total_records,
+      `Snapshots records` = record_metric_rows,
       Logs = log_rows,
       `API OK` = api_ok,
       Refus = api_refuse,

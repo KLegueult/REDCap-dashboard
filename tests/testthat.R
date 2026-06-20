@@ -4,16 +4,7 @@ if (length(missing_packages) > 0) {
   stop("Paquets de test manquants: ", paste(missing_packages, collapse = ", "), call. = FALSE)
 }
 
-source("R/constants.R")
-source("R/utils.R")
-source("R/db.R")
-source("R/models.R")
-source("R/imports.R")
-source("R/queries.R")
-source("R/secrets.R")
-source("R/redcap_client.R")
-source("R/redcap_api.R")
-source("R/redcap_sync.R")
-source("R/demo_data.R")
+source("R/bootstrap.R")
+dashboard_source_files(include_app = FALSE)
 
 testthat::test_dir("tests/testthat")

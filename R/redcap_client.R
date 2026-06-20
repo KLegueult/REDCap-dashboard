@@ -11,7 +11,19 @@ redcap_http_transport <- function(endpoint, params, timeout_sec = 60) {
   )
 }
 
-redcap_parse_response <- function(text, response_format) {
+redcap_client <- function(endpoint, token, transport = NULL) {
+  stopifnot(nzchar(endpoint), nzchar(token))
+  structure(
+    list(
+      endpoint = endpoint,
+      token = token,
+      transport = transport %||% redcap_http_transport
+    ),
+    class = "redcap_client"
+  )
+}
+
+redcap_client_parse_response <- function(text, response_format) {
   response_format <- response_format %||% "text"
   text <- text %||% ""
 
@@ -28,19 +40,16 @@ redcap_parse_response <- function(text, response_format) {
   text
 }
 
-redcap_post <- function(endpoint, token, content, body = list(),
-                        response_format = "json", timeout_sec = 60,
-                        transport = NULL) {
-  stopifnot(nzchar(endpoint), nzchar(token), nzchar(content))
-  transport <- transport %||% redcap_http_transport
-
-  params <- c(list(token = token, content = content), body)
+redcap_client_post <- function(client, content, body = list(),
+                               response_format = "json", timeout_sec = 60) {
+  stopifnot(inherits(client, "redcap_client"), nzchar(content))
+  params <- c(list(token = client$token, content = content), body)
   if (!"format" %in% names(params) && response_format %in% c("json", "csv")) {
     params$format <- response_format
   }
 
   raw <- tryCatch(
-    transport(endpoint, params, timeout_sec),
+    client$transport(client$endpoint, params, timeout_sec),
     error = function(err) list(status = NA_integer_, text = NA_character_, error = conditionMessage(err))
   )
 
@@ -78,7 +87,7 @@ redcap_post <- function(endpoint, token, content, body = list(),
   }
 
   parsed <- tryCatch(
-    redcap_parse_response(text, response_format),
+    redcap_client_parse_response(text, response_format),
     error = function(err) err
   )
 
@@ -96,44 +105,73 @@ redcap_post <- function(endpoint, token, content, body = list(),
   list(ok = TRUE, content = content, status = status, text = text, data = parsed, error = NULL)
 }
 
+redcap_parse_response <- function(text, response_format) {
+  redcap_client_parse_response(text, response_format)
+}
+
+redcap_post <- function(endpoint, token, content, body = list(),
+                        response_format = "json", timeout_sec = 60,
+                        transport = NULL) {
+  client <- redcap_client(endpoint, token, transport)
+  redcap_client_post(client, content, body, response_format, timeout_sec)
+}
+
 redcap_endpoint_result <- function(endpoint, token, content, body = list(),
                                    response_format = "json", timeout_sec = 60,
                                    transport = NULL) {
-  redcap_post(endpoint, token, content, body, response_format, timeout_sec, transport)
+  client <- redcap_client(endpoint, token, transport)
+  redcap_client_post(client, content, body, response_format, timeout_sec)
 }
 
-redcap_export_version <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "version", response_format = "text", transport = transport)
+redcap_client_export_version <- function(client) {
+  redcap_client_post(client, "version", response_format = "text")
 }
 
-redcap_export_project <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(
-    endpoint, token, "project",
+redcap_client_export_project <- function(client) {
+  redcap_client_post(
+    client,
+    "project",
     body = list(format = "json", returnFormat = "json"),
-    response_format = "json",
-    transport = transport
+    response_format = "json"
   )
 }
 
-redcap_export_metadata <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(
-    endpoint, token, "metadata",
+redcap_client_export_metadata <- function(client) {
+  redcap_client_post(
+    client,
+    "metadata",
     body = list(format = "json", returnFormat = "json"),
-    response_format = "json",
-    transport = transport
+    response_format = "json"
   )
 }
 
-redcap_collapse_api_values <- function(x) {
-  if (is.null(x) || length(x) == 0) return(NULL)
-  values <- unique(trimws(as.character(x)))
+redcap_indexed_api_values <- function(name, values) {
+  values <- unique(trimws(as.character(values %||% character())))
   values <- values[!is.na(values) & nzchar(values)]
-  if (length(values) == 0) NULL else paste(values, collapse = ",")
+  if (length(values) == 0) return(list())
+  out <- as.list(values)
+  names(out) <- paste0(name, "[", seq_along(values) - 1L, "]")
+  out
 }
 
-redcap_export_records <- function(endpoint, token, fields = NULL, forms = NULL,
-                                  events = NULL, filter_logic = NULL,
+redcap_export_records <- function(endpoint, token, records = NULL, fields = NULL, forms = NULL,
+                                  events = NULL, dags = NULL,
+                                  filter_logic = NULL,
                                   transport = NULL) {
+  redcap_client_export_records(
+    redcap_client(endpoint, token, transport),
+    records = records,
+    fields = fields,
+    forms = forms,
+    events = events,
+    dags = dags,
+    filter_logic = filter_logic
+  )
+}
+
+redcap_client_export_records <- function(client, records = NULL, fields = NULL, forms = NULL,
+                                         events = NULL, dags = NULL,
+                                         filter_logic = NULL) {
   body <- list(
     format = "csv",
     type = "flat",
@@ -144,56 +182,58 @@ redcap_export_records <- function(endpoint, token, fields = NULL, forms = NULL,
     exportDataAccessGroups = "true",
     returnFormat = "json"
   )
-  fields <- redcap_collapse_api_values(fields)
-  forms <- redcap_collapse_api_values(forms)
-  events <- redcap_collapse_api_values(events)
   filter_logic <- trimws(as.character(filter_logic %||% ""))
 
-  if (!is.null(fields)) body$fields <- fields
-  if (!is.null(forms)) body$forms <- forms
-  if (!is.null(events)) body$events <- events
+  body <- c(
+    body,
+    redcap_indexed_api_values("records", records),
+    redcap_indexed_api_values("fields", fields),
+    redcap_indexed_api_values("forms", forms),
+    redcap_indexed_api_values("events", events),
+    redcap_indexed_api_values("groups", dags)
+  )
   if (nzchar(filter_logic)) body$filterLogic <- filter_logic
 
-  redcap_endpoint_result(endpoint, token, "record", body = body, response_format = "csv", timeout_sec = 300, transport = transport)
+  redcap_client_post(client, "record", body = body, response_format = "csv", timeout_sec = 300)
 }
 
-redcap_export_users <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "user", body = list(format = "json"), response_format = "json", transport = transport)
+redcap_client_export_users <- function(client) {
+  redcap_client_post(client, "user", body = list(format = "json"), response_format = "json")
 }
 
-redcap_export_roles <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "userRole", body = list(format = "json"), response_format = "json", transport = transport)
+redcap_client_export_roles <- function(client) {
+  redcap_client_post(client, "userRole", body = list(format = "json"), response_format = "json")
 }
 
-redcap_export_user_role_mapping <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "userRoleMapping", body = list(format = "json"), response_format = "json", transport = transport)
+redcap_client_export_user_role_mapping <- function(client) {
+  redcap_client_post(client, "userRoleMapping", body = list(format = "json"), response_format = "json")
 }
 
-redcap_export_dags <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "dag", body = list(format = "json"), response_format = "json", transport = transport)
+redcap_client_export_dags <- function(client) {
+  redcap_client_post(client, "dag", body = list(format = "json"), response_format = "json")
 }
 
-redcap_export_arms <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "arm", body = list(format = "json"), response_format = "json", transport = transport)
+redcap_client_export_arms <- function(client) {
+  redcap_client_post(client, "arm", body = list(format = "json"), response_format = "json")
 }
 
-redcap_export_events <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "event", body = list(format = "json"), response_format = "json", transport = transport)
+redcap_client_export_events <- function(client) {
+  redcap_client_post(client, "event", body = list(format = "json"), response_format = "json")
 }
 
-redcap_export_instruments <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "instrument", body = list(format = "json"), response_format = "json", transport = transport)
+redcap_client_export_instruments <- function(client) {
+  redcap_client_post(client, "instrument", body = list(format = "json"), response_format = "json")
 }
 
-redcap_export_repeating <- function(endpoint, token, transport = NULL) {
-  redcap_endpoint_result(endpoint, token, "repeatingFormsEvents", body = list(format = "json"), response_format = "json", transport = transport)
+redcap_client_export_repeating <- function(client) {
+  redcap_client_post(client, "repeatingFormsEvents", body = list(format = "json"), response_format = "json")
 }
 
-redcap_export_logs <- function(endpoint, token, days = 30, reference_time = Sys.time(),
-                               transport = NULL) {
+redcap_client_export_logs <- function(client, days = 30, reference_time = Sys.time()) {
   begin_time <- format(reference_time - days * 24 * 3600, "%Y-%m-%d %H:%M")
-  redcap_endpoint_result(
-    endpoint, token, "log",
+  redcap_client_post(
+    client,
+    "log",
     body = list(
       format = "json",
       returnFormat = "json",
@@ -205,7 +245,55 @@ redcap_export_logs <- function(endpoint, token, days = 30, reference_time = Sys.
       endTime = ""
     ),
     response_format = "json",
-    timeout_sec = 120,
-    transport = transport
+    timeout_sec = 120
   )
+}
+
+redcap_export_version <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_version(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_project <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_project(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_metadata <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_metadata(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_users <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_users(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_roles <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_roles(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_user_role_mapping <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_user_role_mapping(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_dags <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_dags(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_arms <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_arms(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_events <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_events(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_instruments <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_instruments(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_repeating <- function(endpoint, token, transport = NULL) {
+  redcap_client_export_repeating(redcap_client(endpoint, token, transport))
+}
+
+redcap_export_logs <- function(endpoint, token, days = 30, reference_time = Sys.time(),
+                               transport = NULL) {
+  redcap_client_export_logs(redcap_client(endpoint, token, transport), days, reference_time)
 }

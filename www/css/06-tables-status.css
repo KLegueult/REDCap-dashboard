@@ -1,0 +1,108 @@
+#action_queue table {
+  min-width: 0;
+}
+
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--ds-text-soft);
+  background: rgba(242, 238, 255, .98) !important;
+  font-size: .76rem;
+  font-weight: 750;
+  letter-spacing: .01em;
+  text-transform: uppercase;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+td,
+th {
+  padding: .62rem .72rem !important;
+  border-color: rgba(222, 216, 242, .88) !important;
+  vertical-align: middle;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+
+td:nth-child(4),
+td:nth-child(5),
+#operational_signals_table td:nth-child(4),
+#operational_signals_table td:nth-child(5),
+#dossier_operational_signals_table td:nth-child(3),
+#dossier_operational_signals_table td:nth-child(4),
+#portfolio_indicators_table td:nth-child(4),
+#dossier_readiness_table td:nth-child(4),
+#dossier_operational_summary_table td:nth-child(4),
+#action_queue td:nth-child(3),
+#sync_log td:nth-child(5) {
+  max-width: 28rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+tbody tr:nth-child(even) td {
+  background: rgba(251, 250, 255, .76);
+}
+
+tbody tr:hover td {
+  background: rgba(242, 238, 255, .74);
+}
+
+#operational_signals_table table,
+#action_queue table {
+  border-left: 4px solid var(--ds-accent-alert);
+}
+
+#operational_signals_table td:last-child,
+#action_queue td:last-child,
+#portfolio_indicators_table td:last-child,
+#health_scores_table td:nth-child(3) {
+  color: var(--ds-accent-alert-ink);
+  font-weight: 750;
+}
+
+#project_overview_table td:nth-child(2),
+#dossier_sources_table td:nth-child(1),
+#sync_sources_table td:nth-child(2),
+#records_table td:nth-child(1),
+#users_table td:nth-child(1),
+#logs_table td:nth-child(1),
+#api_capabilities_table td:nth-child(1) {
+  color: var(--ds-accent-primary-ink);
+  font-weight: 750;
+}
+
+#operational_signals_table td:nth-child(5),
+#portfolio_indicators_table td:nth-child(4),
+#sync_log td:nth-child(5),
+#api_capabilities_table td:nth-child(5) {
+  line-height: 1.45;
+  min-width: 16rem;
+}
+
+.table-section:has(#operational_signals_table)::before,
+.table-section:has(#action_queue)::before {
+  background: var(--ds-accent-alert);
+}
+
+.table-section:has(#sync_sources_table)::before,
+.table-section:has(#api_capabilities_table)::before,
+.table-section:has(#sync_log)::before {
+  background: var(--ds-accent-mint);
+}
+
+.table-section:has(#data_dictionary_table)::before,
+.table-section:has(#event_dictionary_table)::before,
+.table-section:has(#arm_dictionary_table)::before {
+  background: var(--ds-code-text);
+}
+
+.table-section:has(#access_security_summary_table)::before,
+.table-section:has(#audit_governance_summary_table)::before,
+.table-section:has(#users_table)::before,
+.table-section:has(#logs_table)::before {
+  background: var(--ds-accent-warning);
+}
+

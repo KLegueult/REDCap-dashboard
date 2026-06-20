@@ -128,7 +128,7 @@ default_redcap_transport <- function(overrides = list()) {
   }
 }
 
-sync_fixture <- function() {
+sync_fixture <- function(inclusion_condition = "", exclude_test_records_expression = "") {
   conn <- test_conn()
   dossier_id <- create_dossier(conn, "Projet API", PROJECT_TYPES[[5]], generate_roadmap = FALSE)
   project_id <- attach_redcap_project(
@@ -139,7 +139,14 @@ sync_fixture <- function() {
     token_key_name = "token-test",
     is_inclusion_source = TRUE
   )
-  create_inclusion_rule(conn, dossier_id, project_id, "date_inclusion")
+  create_inclusion_rule(
+    conn,
+    dossier_id,
+    project_id,
+    "date_inclusion",
+    inclusion_condition = inclusion_condition,
+    exclude_test_records_expression = exclude_test_records_expression
+  )
   list(conn = conn, dossier_id = dossier_id, project_id = project_id)
 }
 
@@ -178,6 +185,48 @@ testthat::test_that("une synchronisation partielle garde les endpoints autorisé
   testthat::expect_equal(inclusions$included_30_days[[1]], 2)
   testthat::expect_equal(inclusions$daily_rate_30_days[[1]], 0.07)
   testthat::expect_equal(inclusions$last_inclusion_date[[1]], "2026-06-12")
+})
+
+testthat::test_that("la règle d'inclusion applique la logique REDCap au PID source", {
+  fixture <- sync_fixture(inclusion_condition = "[visit_status] = '1'")
+  conn <- fixture$conn
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  captured <- list()
+  transport <- function(endpoint, params, timeout_sec) {
+    if (identical(params$content, "record") && !is.null(params$filterLogic)) {
+      captured[[length(captured) + 1L]] <<- params
+      return(csv_response(c(
+        "record_id,date_inclusion",
+        "2,2026-06-12"
+      )))
+    }
+    default_redcap_transport()(endpoint, params, timeout_sec)
+  }
+
+  sync_redcap_project(
+    conn,
+    fixture$project_id,
+    days = 30,
+    transport = transport,
+    token_provider = test_token_provider,
+    snapshot_date = "2026-06-14"
+  )
+
+  testthat::expect_equal(captured[[1]]$filterLogic, "([visit_status] = '1')")
+  testthat::expect_equal(captured[[1]][["fields[0]"]], "date_inclusion")
+
+  inclusions <- DBI::dbGetQuery(conn, "SELECT * FROM inclusion_snapshots")
+  testthat::expect_equal(nrow(inclusions), 1)
+  testthat::expect_equal(inclusions$included_count[[1]], 1)
+  testthat::expect_equal(inclusions$included_7_days[[1]], 1)
+  testthat::expect_equal(inclusions$included_30_days[[1]], 1)
+  testthat::expect_equal(inclusions$daily_rate_30_days[[1]], 0.03)
+  testthat::expect_equal(inclusions$last_inclusion_date[[1]], "2026-06-12")
+  testthat::expect_equal(inclusions$records_evaluated[[1]], 1)
+
+  caps <- latest_api_capability_snapshots(conn)
+  testthat::expect_equal(caps[endpoint_name == "inclusions"]$status, "ok")
 })
 
 testthat::test_that("les utilisateurs, rôles et DAG sont mappés correctement", {
@@ -255,9 +304,7 @@ testthat::test_that("les records sont agrégés sans table de données individue
     snapshot_date = "2026-06-14"
   )
 
-  testthat::expect_false("records" %in% DBI::dbListTables(conn))
-  all_fields <- tolower(unlist(lapply(DBI::dbListTables(conn), function(tbl) DBI::dbListFields(conn, tbl))))
-  testthat::expect_false(any(all_fields %in% c("record", "record_id", "patient_id")))
+  testthat::expect_silent(local_registry_assert_persistence_contract(conn))
 
   metrics <- DBI::dbGetQuery(conn, "SELECT total_records, dag_count, event_count, repeating_instrument_count FROM record_metric_snapshots")
   testthat::expect_equal(metrics$total_records[[1]], 2)
@@ -325,7 +372,17 @@ testthat::test_that("les indicateurs lisibles sont produits pour l'interface", {
   zip_file <- tempfile(fileext = ".zip")
   write_dictionary_export_zip(conn, fixture$dossier_id, zip_file)
   zip_listing <- utils::unzip(zip_file, list = TRUE)
-  testthat::expect_true(all(c("dictionnaire.csv", "mapping_choix.csv") %in% zip_listing$Name))
+  testthat::expect_true(all(c("dictionnaire.csv", "mapping_choix.csv", "manifest.json") %in% zip_listing$Name))
+  dictionary_extract_dir <- tempfile("dictionary_export_")
+  dir.create(dictionary_extract_dir, recursive = TRUE)
+  on.exit(unlink(dictionary_extract_dir, recursive = TRUE, force = TRUE), add = TRUE)
+  utils::unzip(zip_file, exdir = dictionary_extract_dir)
+  dictionary_manifest <- jsonlite::fromJSON(file.path(dictionary_extract_dir, "manifest.json"), simplifyVector = FALSE)
+  testthat::expect_equal(dictionary_manifest$schema_version, RedcapPack::redcap_pack_schema_version())
+  testthat::expect_equal(dictionary_manifest$export_type, "dictionary")
+  testthat::expect_equal(dictionary_manifest$counts$dictionary_rows, nrow(export_dictionary))
+  testthat::expect_equal(dictionary_manifest$counts$mapping_rows, nrow(choice_mapping))
+  testthat::expect_false(dictionary_manifest$privacy$redcap_tokens_included)
 
   events <- dossier_event_dictionary(conn, fixture$dossier_id)
   testthat::expect_equal(events$`Nom unique`, c("baseline_arm_1", "month_1_arm_1"))
@@ -340,6 +397,7 @@ testthat::test_that("les indicateurs lisibles sont produits pour l'interface", {
   testthat::expect_gt(diagnostics$form_rows[[1]], 0)
   testthat::expect_equal(diagnostics$user_rows[[1]], 2)
   testthat::expect_equal(diagnostics$record_metric_rows[[1]], 1)
+  testthat::expect_equal(diagnostics$total_records[[1]], 2)
   testthat::expect_equal(diagnostics$log_rows[[1]], 1)
   testthat::expect_gt(diagnostics$api_ok[[1]], 0)
   testthat::expect_equal(diagnostics$sync_state[[1]], "Données présentes")
@@ -369,7 +427,7 @@ testthat::test_that("les logs sont agrégés sans persister les identifiants de 
   testthat::expect_equal(logs$exports[[1]], 1)
   testthat::expect_equal(logs$record_deletes[[1]], 1)
   testthat::expect_equal(logs$records_touched[[1]], 2)
-  testthat::expect_false(any(tolower(DBI::dbListFields(conn, "log_activity_snapshots")) %in% c("record", "record_id")))
+  testthat::expect_silent(local_registry_assert_persistence_contract(conn))
 })
 
 testthat::test_that("les agrégats enregistrements et utilisateurs restent anonymisés", {
@@ -458,9 +516,7 @@ testthat::test_that("les agrégats enregistrements et utilisateurs restent anony
   directory <- dossier_user_directory(conn, fixture$dossier_id)
   testthat::expect_true(any(grepl("Autre cohorte", directory$`Autres projets`)))
 
-  forbidden <- c("record", "record_id", "patient_id", "nom_patient", "prenom_patient", "date_naissance")
-  all_fields <- tolower(unlist(lapply(DBI::dbListTables(conn), function(tbl) DBI::dbListFields(conn, tbl))))
-  testthat::expect_false(any(all_fields %in% forbidden))
+  testthat::expect_silent(local_registry_assert_persistence_contract(conn))
 })
 
 testthat::test_that("l'export filtré des enregistrements produit un ZIP sans persister les données", {
@@ -490,8 +546,10 @@ testthat::test_that("l'export filtré des enregistrements produit un ZIP sans pe
     fixture$project_id,
     zip_file,
     arms = "1",
+    dags = "site_a",
     events = "month_1_arm_1",
     forms = "followup",
+    fields = c("record_id", "visit_status"),
     filter_logic = "[visit_status] = '1'",
     token_provider = test_token_provider,
     transport = export_transport
@@ -499,22 +557,85 @@ testthat::test_that("l'export filtré des enregistrements produit un ZIP sans pe
 
   testthat::expect_true(file.exists(zip_file))
   zip_listing <- utils::unzip(zip_file, list = TRUE)
-  testthat::expect_true(all(c("enregistrements.csv", "dictionnaire.csv", "mapping_choix.csv") %in% zip_listing$Name))
-  testthat::expect_equal(captured[[1]]$forms, "followup")
-  testthat::expect_equal(captured[[1]]$events, "month_1_arm_1")
+  testthat::expect_true(all(c("enregistrements/followup.csv", "dictionnaire.csv", "mapping_choix.csv", "manifest.json") %in% zip_listing$Name))
+  testthat::expect_false("enregistrements.csv" %in% zip_listing$Name)
+  testthat::expect_equal(captured[[1]][["forms[0]"]], "followup")
+  testthat::expect_equal(captured[[1]][["fields[0]"]], "record_id")
+  testthat::expect_equal(captured[[1]][["fields[1]"]], "visit_status")
+  testthat::expect_equal(captured[[1]][["events[0]"]], "month_1_arm_1")
+  testthat::expect_equal(captured[[1]][["groups[0]"]], "site_a")
   testthat::expect_equal(captured[[1]]$filterLogic, "[visit_status] = '1'")
 
   extract_dir <- tempfile("records_export_")
   dir.create(extract_dir, recursive = TRUE)
   on.exit(unlink(extract_dir, recursive = TRUE, force = TRUE), add = TRUE)
   utils::unzip(zip_file, exdir = extract_dir)
-  records <- data.table::fread(file.path(extract_dir, "enregistrements.csv"))
+  records <- data.table::fread(file.path(extract_dir, "enregistrements", "followup.csv"))
   dictionary <- data.table::fread(file.path(extract_dir, "dictionnaire.csv"))
   mapping <- data.table::fread(file.path(extract_dir, "mapping_choix.csv"))
+  manifest <- jsonlite::fromJSON(file.path(extract_dir, "manifest.json"), simplifyVector = FALSE)
+  pack <- RedcapPack::load_export_pack(extract_dir)
   testthat::expect_true("record_id" %in% names(records))
+  testthat::expect_true("visit_status" %in% names(records))
+  testthat::expect_false("date_inclusion" %in% names(records))
+  testthat::expect_equal(unique(records$redcap_data_access_group), "site_a")
   testthat::expect_equal(unique(dictionary$formulaire), "followup")
   testthat::expect_equal(unique(mapping$variable), "visit_status")
+  testthat::expect_equal(manifest$schema_version, RedcapPack::redcap_pack_schema_version())
+  testthat::expect_equal(manifest$export_type, "records")
+  testthat::expect_equal(manifest$redcap_project$pid, "123")
+  testthat::expect_equal(manifest$parameters$forms[[1]], "followup")
+  testthat::expect_equal(manifest$parameters$fields, list("record_id", "visit_status"))
+  testthat::expect_equal(manifest$parameters$dags[[1]], "site_a")
+  testthat::expect_equal(manifest$parameters$events_requested[[1]], "month_1_arm_1")
+  testthat::expect_equal(manifest$parameters$filter_logic, "[visit_status] = '1'")
+  testthat::expect_equal(manifest$counts$records_rows, nrow(records))
+  testthat::expect_equal(manifest$counts$dictionary_rows, nrow(dictionary))
+  testthat::expect_equal(manifest$counts$records_files, 1)
+  testthat::expect_equal(manifest$counts$records_by_form[[1]]$form, "followup")
+  testthat::expect_equal(manifest$counts$records_by_form[[1]]$path, "enregistrements/followup.csv")
+  testthat::expect_true(any(vapply(manifest$files, function(file) file$path == "enregistrements/followup.csv" && nzchar(file$md5), logical(1))))
+  testthat::expect_false(manifest$privacy$redcap_tokens_included)
+  testthat::expect_false(manifest$privacy$raw_records_persisted_locally)
   testthat::expect_false("records" %in% DBI::dbListTables(conn))
+  testthat::expect_true(pack$validation$ok)
+  testthat::expect_equal(names(pack$records), "followup")
+  testthat::expect_equal(pack$summary$totals$dictionary_variables, nrow(dictionary))
+
+  captured <- list()
+  zip_file_forms <- tempfile(fileext = ".zip")
+  write_records_export_zip(
+    conn,
+    fixture$project_id,
+    zip_file_forms,
+    forms = c("demographics", "followup"),
+    token_provider = test_token_provider,
+    transport = export_transport
+  )
+  testthat::expect_equal(captured[[1]][["forms[0]"]], "demographics")
+  testthat::expect_equal(captured[[1]][["forms[1]"]], "followup")
+
+  extract_dir_forms <- tempfile("records_export_forms_")
+  dir.create(extract_dir_forms, recursive = TRUE)
+  on.exit(unlink(extract_dir_forms, recursive = TRUE, force = TRUE), add = TRUE)
+  utils::unzip(zip_file_forms, exdir = extract_dir_forms)
+  dictionary_forms <- data.table::fread(file.path(extract_dir_forms, "dictionnaire.csv"))
+  demographics_records <- data.table::fread(file.path(extract_dir_forms, "enregistrements", "demographics.csv"))
+  followup_records <- data.table::fread(file.path(extract_dir_forms, "enregistrements", "followup.csv"))
+  manifest_forms <- jsonlite::fromJSON(file.path(extract_dir_forms, "manifest.json"), simplifyVector = FALSE)
+  testthat::expect_setequal(unique(dictionary_forms$formulaire), c("demographics", "followup"))
+  testthat::expect_true("date_inclusion" %in% names(demographics_records))
+  testthat::expect_false("visit_status" %in% names(demographics_records))
+  testthat::expect_true("visit_status" %in% names(followup_records))
+  testthat::expect_false("date_inclusion" %in% names(followup_records))
+  testthat::expect_equal(nrow(demographics_records), 2)
+  testthat::expect_equal(nrow(followup_records), 3)
+  testthat::expect_equal(manifest_forms$parameters$forms, list("demographics", "followup"))
+  testthat::expect_equal(manifest_forms$counts$records_files, 2)
+  testthat::expect_setequal(
+    vapply(manifest_forms$counts$records_by_form, function(file) file$path, character(1)),
+    c("enregistrements/demographics.csv", "enregistrements/followup.csv")
+  )
 
   captured <- list()
   zip_file_arms <- tempfile(fileext = ".zip")
@@ -526,7 +647,157 @@ testthat::test_that("l'export filtré des enregistrements produit un ZIP sans pe
     token_provider = test_token_provider,
     transport = export_transport
   )
-  testthat::expect_equal(captured[[1]]$events, "baseline_arm_1,month_1_arm_1")
+  testthat::expect_equal(captured[[1]][["events[0]"]], "baseline_arm_1")
+  testthat::expect_equal(captured[[1]][["events[1]"]], "month_1_arm_1")
+})
+
+testthat::test_that("l'export sans événement explicite filtre au niveau record_id puis exporte toutes les lignes", {
+  fixture <- sync_fixture()
+  conn <- fixture$conn
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  sync_redcap_project(
+    conn,
+    fixture$project_id,
+    transport = default_redcap_transport(),
+    token_provider = test_token_provider,
+    snapshot_date = "2026-06-14"
+  )
+
+  captured <- list()
+  patient_transport <- function(endpoint, params, timeout_sec) {
+    if (identical(params$content, "record")) {
+      captured[[length(captured) + 1L]] <<- params
+      if (!is.null(params$filterLogic)) {
+        return(csv_response(c(
+          "record_id,redcap_event_name,visit_status",
+          "2,baseline_arm_1,1"
+        )))
+      }
+      if (!is.null(params[["records[0]"]]) && identical(params[["records[0]"]], "2")) {
+        return(csv_response(c(
+          "record_id,date_inclusion,redcap_data_access_group,redcap_event_name,redcap_repeat_instrument,demographics_complete,followup_complete,visit_status",
+          "2,2026-06-12,site_b,baseline_arm_1,,2,2,1",
+          "2,,site_b,month_1_arm_1,followup,2,0,0"
+        )))
+      }
+    }
+    default_redcap_transport()(endpoint, params, timeout_sec)
+  }
+
+  zip_file <- tempfile(fileext = ".zip")
+  write_records_export_zip(
+    conn,
+    fixture$project_id,
+    zip_file,
+    forms = c("demographics", "followup"),
+    filter_logic = "[visit_status] = '1'",
+    token_provider = test_token_provider,
+    transport = patient_transport
+  )
+
+  testthat::expect_equal(length(captured), 2)
+  testthat::expect_equal(captured[[1]]$filterLogic, "[visit_status] = '1'")
+  testthat::expect_equal(captured[[1]][["fields[0]"]], "record_id")
+  testthat::expect_null(captured[[2]]$filterLogic)
+  testthat::expect_equal(captured[[2]][["records[0]"]], "2")
+
+  extract_dir <- tempfile("records_export_patient_filter_")
+  dir.create(extract_dir, recursive = TRUE)
+  on.exit(unlink(extract_dir, recursive = TRUE, force = TRUE), add = TRUE)
+  utils::unzip(zip_file, exdir = extract_dir)
+  followup <- data.table::fread(file.path(extract_dir, "enregistrements", "followup.csv"))
+  manifest <- jsonlite::fromJSON(file.path(extract_dir, "manifest.json"), simplifyVector = FALSE)
+
+  testthat::expect_setequal(as.character(followup$redcap_event_name), c("baseline_arm_1", "month_1_arm_1"))
+  testthat::expect_setequal(as.character(followup$visit_status), c("1", "0"))
+  testthat::expect_equal(manifest$parameters$events_requested, list())
+  testthat::expect_equal(manifest$parameters$filter_logic, "[visit_status] = '1'")
+})
+
+testthat::test_that("l'export records exclut par défaut les variables descriptives et nominatives", {
+  fixture <- sync_fixture()
+  conn <- fixture$conn
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  DBI::dbExecute(
+    conn,
+    "INSERT INTO metadata_field_snapshots(
+       redcap_project_id, snapshot_date, field_name, form_name, field_type,
+       field_label, choices, required_field, identifier, is_file, is_calc, created_at
+     ) VALUES
+       (?, '2026-06-14', 'record_id', 'demographics', 'text', 'Identifiant', '', 1, 0, 0, 0, ?),
+       (?, '2026-06-14', 'nom_patient', 'demographics', 'text', 'Nom', '', 0, 1, 0, 0, ?),
+       (?, '2026-06-14', 'age', 'demographics', 'text', 'Age', '', 0, 0, 0, 0, ?),
+       (?, '2026-06-14', 'notice', 'demographics', 'descriptive', 'Notice', '', 0, 0, 0, 0, ?)",
+    params = list(
+      fixture$project_id, now_iso(),
+      fixture$project_id, now_iso(),
+      fixture$project_id, now_iso(),
+      fixture$project_id, now_iso()
+    )
+  )
+
+  record_transport <- function(endpoint, params, timeout_sec) {
+    if (identical(params$content, "record")) {
+      return(csv_response(c(
+        "record_id,nom_patient,age,demographics_complete",
+        "1,Doe,42,2",
+        "2,Roe,37,2"
+      )))
+    }
+    default_redcap_transport()(endpoint, params, timeout_sec)
+  }
+
+  zip_default <- tempfile(fileext = ".zip")
+  write_records_export_zip(
+    conn,
+    fixture$project_id,
+    zip_default,
+    forms = "demographics",
+    token_provider = test_token_provider,
+    transport = record_transport
+  )
+  extract_default <- tempfile("records_export_excl_default_")
+  dir.create(extract_default, recursive = TRUE)
+  on.exit(unlink(extract_default, recursive = TRUE, force = TRUE), add = TRUE)
+  utils::unzip(zip_default, exdir = extract_default)
+  demographics_default <- data.table::fread(file.path(extract_default, "enregistrements", "demographics.csv"))
+  dictionary_default <- data.table::fread(file.path(extract_default, "dictionnaire.csv"))
+  manifest_default <- jsonlite::fromJSON(file.path(extract_default, "manifest.json"), simplifyVector = FALSE)
+
+  testthat::expect_false("nom_patient" %in% names(demographics_default))
+  testthat::expect_true(all(c("record_id", "age") %in% names(demographics_default)))
+  testthat::expect_false("nom_patient" %in% dictionary_default$variable)
+  testthat::expect_false("notice" %in% dictionary_default$variable)
+
+  excluded <- manifest_default$parameters$default_excluded_fields
+  excluded_lookup <- stats::setNames(
+    vapply(excluded, function(field) field$reason, character(1)),
+    vapply(excluded, function(field) field$variable, character(1))
+  )
+  testthat::expect_equal(excluded_lookup[["nom_patient"]], "nominative")
+  testthat::expect_equal(excluded_lookup[["notice"]], "descriptive")
+
+  zip_explicit <- tempfile(fileext = ".zip")
+  write_records_export_zip(
+    conn,
+    fixture$project_id,
+    zip_explicit,
+    forms = "demographics",
+    fields = c("record_id", "nom_patient"),
+    token_provider = test_token_provider,
+    transport = record_transport
+  )
+  extract_explicit <- tempfile("records_export_excl_explicit_")
+  dir.create(extract_explicit, recursive = TRUE)
+  on.exit(unlink(extract_explicit, recursive = TRUE, force = TRUE), add = TRUE)
+  utils::unzip(zip_explicit, exdir = extract_explicit)
+  demographics_explicit <- data.table::fread(file.path(extract_explicit, "enregistrements", "demographics.csv"))
+  manifest_explicit <- jsonlite::fromJSON(file.path(extract_explicit, "manifest.json"), simplifyVector = FALSE)
+
+  testthat::expect_true("nom_patient" %in% names(demographics_explicit))
+  testthat::expect_equal(length(manifest_explicit$parameters$default_excluded_fields), 0)
 })
 
 testthat::test_that("sync_all_redcap_projects ne supprime pas les anciens snapshots après échec", {

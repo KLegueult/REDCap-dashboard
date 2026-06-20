@@ -3,17 +3,7 @@ testthat::test_that("la base initialise les tables attendues", {
   on.exit(DBI::dbDisconnect(conn), add = TRUE)
 
   tables <- DBI::dbListTables(conn)
-  testthat::expect_true(all(c(
-    "dossiers", "redcap_projects", "inclusion_rules", "inclusion_snapshots",
-    "user_access_snapshots", "data_quality_snapshots", "roadmap_tasks",
-    "regulatory_documents", "sync_runs", "admin_import_batches", "app_settings",
-    "project_info_snapshots", "metadata_field_snapshots", "arm_snapshots",
-    "event_snapshots", "form_snapshots",
-    "inclusion_daily_snapshots", "form_activity_daily_snapshots",
-    "user_activity_daily_snapshots",
-    "dag_snapshots", "role_snapshots", "user_snapshots", "user_role_snapshots",
-    "record_metric_snapshots", "log_activity_snapshots", "api_capability_snapshots"
-  ) %in% tables))
+  testthat::expect_true(all(local_registry_expected_tables() %in% tables))
 })
 
 testthat::test_that("la migration SQLite est idempotente sur une base existante", {
@@ -24,13 +14,55 @@ testthat::test_that("la migration SQLite est idempotente sur une base existante"
   testthat::expect_true("api_capability_snapshots" %in% DBI::dbListTables(conn))
 })
 
-testthat::test_that("le schéma ne contient pas de données patient individuelles évidentes", {
+testthat::test_that("le contrat de persistance du registre local est respecté", {
   conn <- test_conn()
   on.exit(DBI::dbDisconnect(conn), add = TRUE)
 
-  columns <- unlist(lapply(DBI::dbListTables(conn), function(tbl) DBI::dbListFields(conn, tbl)))
-  forbidden <- c("record_id", "patient_id", "nom_patient", "prenom_patient", "date_naissance")
-  testthat::expect_false(any(tolower(columns) %in% forbidden))
+  report <- local_registry_contract_report(conn)
+  testthat::expect_true(report$ok)
+  testthat::expect_silent(local_registry_assert_persistence_contract(conn))
+})
+
+testthat::test_that("le contrat refuse une table de records patients", {
+  conn <- test_conn()
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  DBI::dbExecute(conn, "CREATE TABLE records(record_id TEXT)")
+  report <- local_registry_contract_report(conn)
+
+  testthat::expect_false(report$ok)
+  testthat::expect_equal(report$forbidden_tables, "records")
+  testthat::expect_true(any(report$forbidden_columns$column == "record_id"))
+  testthat::expect_error(local_registry_assert_persistence_contract(conn), "Contrat de persistance")
+})
+
+testthat::test_that("le contrat refuse les colonnes de secret persistées", {
+  conn <- test_conn()
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  DBI::dbExecute(conn, "CREATE TABLE unsafe_tokens(api_token TEXT)")
+  report <- local_registry_contract_report(conn)
+
+  testthat::expect_false(report$ok)
+  testthat::expect_true(any(report$forbidden_columns$column == "api_token"))
+  testthat::expect_true(any(report$secret_columns$column == "api_token"))
+  testthat::expect_error(local_registry_assert_persistence_contract(conn), "Contrat de persistance")
+})
+
+testthat::test_that("le contrat refuse les settings qui contiennent un secret", {
+  conn <- test_conn()
+  on.exit(DBI::dbDisconnect(conn), add = TRUE)
+
+  DBI::dbExecute(
+    conn,
+    "INSERT INTO app_settings(setting_key, setting_value, updated_at) VALUES('redcap_token', 'reference courte', ?)",
+    params = list(now_iso())
+  )
+
+  report <- local_registry_contract_report(conn)
+  testthat::expect_false(report$ok)
+  testthat::expect_equal(report$unsafe_settings$setting_key, "redcap_token")
+  testthat::expect_error(local_registry_assert_persistence_contract(conn), "Contrat de persistance")
 })
 
 testthat::test_that("les secrets ne sont pas acceptés dans les paramètres SQLite", {
