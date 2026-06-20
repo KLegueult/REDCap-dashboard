@@ -71,3 +71,42 @@ testthat::test_that("l'editeur construit une logique groupee avec choix multiple
     "((([record_status] <> 'd') and ([record_status] <> 'e')) and ([age] >= 18)) or ((([symptomes(fievre)] = '1') or ([symptomes(douleur)] = '1')))"
   )
 })
+
+testthat::test_that("le rendu de groupe reste compact avec chips ET/OU", {
+  dictionary <- data.table::data.table(
+    formulaire = c("statut", "clinique"),
+    variable = c("record_status", "age"),
+    label = c("Statut", "Age"),
+    type_analyse = c("factor", "numeric"),
+    type_redcap = c("radio", "text")
+  )
+  mapping <- data.table::data.table(
+    variable = "record_status",
+    code = "active",
+    libelle = "Active"
+  )
+  input <- list(
+    record_filter_group_op_2 = "OR",
+    record_filter_group_join_2 = "OR",
+    record_filter_field_1 = "record_status",
+    record_filter_operator_1 = "in",
+    record_filter_value_1_record_status = "active",
+    record_filter_field_2 = "age",
+    record_filter_operator_2 = "gte",
+    record_filter_value_2_age = 18
+  )
+
+  html <- htmltools::renderTags(record_filter_group_ui(
+    list(gid = 2L, rules = c(1L, 2L)),
+    display_index = 2L,
+    dictionary = dictionary,
+    mapping = mapping,
+    input = input
+  ))$html
+
+  testthat::expect_match(html, "logic-pill-group", fixed = TRUE)
+  testthat::expect_match(html, "logic-connector-chip", fixed = TRUE)
+  testthat::expect_match(html, ">OU<", fixed = TRUE)
+  testthat::expect_false(grepl("Groupe 1", html, fixed = TRUE))
+  testthat::expect_false(grepl("Groupe 2", html, fixed = TRUE))
+})

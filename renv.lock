@@ -216,11 +216,11 @@
     "RedcapPack": {
       "Package": "RedcapPack",
       "Version": "0.1.0",
-      "Source": "Local",
+      "Source": "GitHub",
       "Title": "Shared REDCap Export Pack Contract",
       "Authors@R": "person(\"Kevin\", \"Legueult\", email = \"kevin.legueult@local.invalid\", role = c(\"aut\", \"cre\"))",
       "Description": "Shared R package for reading, writing, validating and summarising REDCap export packs used by the local Dashboard and Atlas applications.",
-      "License": "MIT",
+      "License": "MIT + file LICENSE",
       "Encoding": "UTF-8",
       "Depends": [
         "R (>= 4.1)"
@@ -235,8 +235,12 @@
       "Config/testthat/edition": "3",
       "Author": "Kevin Legueult [aut, cre]",
       "Maintainer": "Kevin Legueult <kevin.legueult@local.invalid>",
-      "RemoteType": "local",
-      "RemoteUrl": "../RedcapPack"
+      "RemoteType": "github",
+      "RemoteHost": "api.github.com",
+      "RemoteUsername": "KLegueult",
+      "RemoteRepo": "RedcapPack",
+      "RemoteRef": "d11e613ba1a45a07bcb0ff9c1b274d8a329cea17",
+      "RemoteSha": "d11e613ba1a45a07bcb0ff9c1b274d8a329cea17"
     },
     "askpass": {
       "Package": "askpass",
